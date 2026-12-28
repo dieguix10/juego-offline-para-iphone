@@ -1,0 +1,171 @@
+// Aventura en persona: movimiento, combate, mazmorras y mejoras. Sin gráficos, para poder probarla sola.
+import { TYPES } from './data.js';
+import { POIS, ROCKS, LIMIT, w2 } from './terrain.js';
+import { STORY, LOGS } from './story.js';
+const R = Math.random, rnd = (a, b) => a + R() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), pick = a => a[Math.floor(R() * a.length)], hyp = Math.hypot;
+export const CELL = 3, DN = 27;
+export const SKILLS = {
+  suit: { n: 'Blindaje', d: 'Recibes menos daño.' }, tank: { n: 'Tanque de aire', d: '+35 de oxígeno en el traje.' }, gun: { n: 'Puntería', d: '+25 % de daño.' },
+  drill: { n: 'Taladro', d: 'Recoges más rápido y llevas +15 en la mochila.' }, boots: { n: 'Propulsores', d: 'Corres más y esquivas más a menudo.' }, eng: { n: 'Ingenio', d: 'Construyes y reparas a mano mucho más rápido.' },
+};
+export const WEAPONS = {
+  pistol: { n: 'Pistola de clavos', d: 'Fiable. No falla nunca.', dmg: 13, cd: .32, sp: 26 },
+  plasma: { n: 'Rifle de plasma', d: 'Ráfagas muy rápidas.', dmg: 11, cd: .14, sp: 32, cost: { parts: 25, metal: 30 }, c: 0x6fffb0 },
+  arc: { n: 'Cañón de arco', d: 'El rayo salta a dos enemigos más.', dmg: 34, cd: .5, sp: 40, cost: { parts: 45, sci: 30 }, c: 0x9fb4ff, chain: 2 },
+};
+export const FOES = {
+  drone: { hp: 32, sp: 3.6, r: .5, fly: 1.7, xp: 8, range: 9, dmg: 8, cd: 1.7 }, spider: { hp: 46, sp: 4.1, r: .6, xp: 10, range: 1.3, dmg: 11, cd: 1 },
+  brute: { hp: 260, sp: 2.4, r: 1.1, xp: 45, range: 2.2, dmg: 24, cd: 1.8 }, boss: { hp: 1500, sp: 2.2, r: 1.9, xp: 200, range: 3.2, dmg: 26, cd: 1.6 },
+};
+const NODES = { scrap: { res: { metal: 8 }, t: .9, l: 'Recoger chatarra' }, ore: { res: { metal: 14 }, t: 2, l: 'Picar mineral' }, ice: { res: { water: 10 }, t: 1.6, l: 'Picar hielo' }, crate: { res: { parts: 4, food: 5 }, t: .8, l: 'Abrir caja' }, crystal: { res: { sci: 7 }, t: 1.4, l: 'Tomar muestra' } };
+const DUNG = { azul: { rooms: 5, foes: ['spider', 'spider', 'drone'], n: 1.3 }, hermes: { rooms: 7, foes: ['drone', 'spider', 'drone'], n: 1.8, end: 'brute' }, faro: { rooms: 7, foes: ['drone', 'spider', 'brute'], n: 1.8, end: 'boss' }, roja: { rooms: 6, foes: ['spider'], n: 2.2, end: 'brute' }, bunker: { rooms: 6, foes: ['drone'], n: 2, end: 'brute' } };
+
+export const newHero = pid => ({ pid, x: 4, z: 6, o2: 100, xp: 0, lvl: 1, pts: 0, sk: {}, w: 'pistol', own: ['pistol'], med: 1, bag: {}, nodes: [], f: {}, st: { scrap: 0, ice: 0, kills: 0, mined: 0 }, rover: null, raid: 0 });
+
+export class Adv {
+  constructor(sim) { this.g = sim; this.h = sim.s.hero; this.x = this.h.x; this.z = this.h.z; this.ang = 0; this.foes = []; this.shots = []; this.d = null; this.driving = false; this.cd = 0; this.dashCd = 0; this.dashT = 0; this.inv = 0; this.prog = 0; this.act = null; this.id = 1; this.vx = this.vz = 0; this.combat = 0; this.flowT = 0; while (this.h.nodes.length < 34) this.node(this.h.nodes.length < 6 ? 'scrap' : this.h.nodes.length < 10 ? 'ice' : 0, this.h.nodes.length < 10); }
+  get p() { return this.g.s.people.find(p => p.id === this.h.pid); }
+  sk(k) { return this.h.sk[k] || 0; }
+  get o2max() { return 100 + this.sk('tank') * 35; }
+  get bagMax() { return 40 + this.sk('drill') * 15; }
+  get bagN() { return Object.values(this.h.bag).reduce((a, b) => a + b, 0); }
+  get need() { return 40 + this.h.lvl * 30; }
+  get W() { return WEAPONS[this.h.w]; }
+  fx(o) { this.g.fx.push(o); }
+  toast(m, tone = 'info') { this.fx({ k: 'toast', m, tone }); }
+  node(k, near) {
+    for (let i = 0; i < 60; i++) { const a = R() * 6.28, d = near ? rnd(k === 'ice' ? 24 : 9, k === 'ice' ? 38 : 24) : rnd(34, 115), x = Math.cos(a) * d, z = Math.sin(a) * d; if (Math.abs(x) > LIMIT - 4 || Math.abs(z) > LIMIT - 4 || hyp(x - this.x, z - this.z) < 7 || this.blocked(x, z, 1) || this.h.nodes.some(n => hyp(n.x - x, n.z - z) < 3)) continue; this.h.nodes.push({ id: this.g.id(), k: k || pick(['scrap', 'scrap', 'ore', 'ore', 'ice', 'crate', 'crystal']), x, z }); return; }
+  }
+  // --- choques
+  solid(x, z) { const d = this.d, i = Math.floor(x / CELL), j = Math.floor(z / CELL); return i < 0 || j < 0 || i >= DN || j >= DN || !d.map[j * DN + i]; }
+  blocked(x, z, r) {
+    if (this.d) return this.solid(x - r, z - r) || this.solid(x + r, z - r) || this.solid(x - r, z + r) || this.solid(x + r, z + r);
+    if (Math.abs(x) > LIMIT || Math.abs(z) > LIMIT) return true;
+    for (const b of this.g.s.buildings) { const n = TYPES[b.type].size; if (hyp(x - w2(b.x, n), z - w2(b.z, n)) < n * .85 + r * .6) return true; }
+    for (const k of ROCKS) if (k.s > 1 && Math.abs(k.x - x) < 6 && hyp(x - k.x, z - k.z) < k.s * .8 + r) return true; return false;
+  }
+  move(o, dx, dz, r) { // resbala por las paredes; si algo aparece encima, deja salir
+    if (this.blocked(o.x, o.z, r)) { o.x += dx; o.z += dz; if (this.d && this.solid(o.x, o.z)) { o.x -= dx; o.z -= dz; } return; }
+    if (!this.blocked(o.x + dx, o.z, r)) o.x += dx; else if (!this.d && !this.blocked(o.x, o.z + Math.abs(dx) * .7, r)) o.z += Math.abs(dx) * (dz < 0 ? -.7 : .7);
+    if (!this.blocked(o.x, o.z + dz, r)) o.z += dz; else if (!this.d && !this.blocked(o.x + Math.abs(dz) * .7, o.z, r)) o.x += Math.abs(dz) * (dx < 0 ? -.7 : .7);
+    if (this.blocked(o.x, o.z, r * .5) && !this.d) { o.x -= dx * .5; o.z -= dz * .5; }
+  }
+  see(ax, az, bx, bz) { if (!this.d) return true; const n = Math.ceil(hyp(bx - ax, bz - az) / .8); for (let i = 1; i < n; i++) if (this.solid(ax + (bx - ax) * i / n, az + (bz - az) * i / n)) return false; return true; }
+  flow(tx, tz) { const f = new Int16Array(DN * DN).fill(-1), q = [Math.floor(tz / CELL) * DN + Math.floor(tx / CELL)]; f[q[0]] = 0; for (let h = 0; h < q.length; h++) { const c = q[h], i = c % DN, j = (c - i) / DN; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = i + a, y = j + b, k = y * DN + x; if (x >= 0 && y >= 0 && x < DN && y < DN && this.d.map[k] && f[k] < 0) { f[k] = f[c] + 1; q.push(k); } } } return f; }
+  follow(f, x, z) { const i = Math.floor(x / CELL), j = Math.floor(z / CELL); let best = f[j * DN + i], t = null; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const v = f[(j + b) * DN + i + a]; if (v >= 0 && v < best) { best = v; t = [(i + a + .5) * CELL, (j + b + .5) * CELL]; } } return t; }
+  // --- enemigos
+  spawn(k, x, z, o = {}) { const F = FOES[k], m = 1 + Math.min(1.2, this.g.sol * .025) - (this.g.s.diff === 'facil' ? .25 : 0) + (this.g.s.diff === 'dura' ? .3 : 0); const e = { id: this.id++, k, x, z, hp: F.hp * m, max: F.hp * m, cd: rnd(.5, 1.5), a: 0, on: false, ph: 0, ...o }; this.foes.push(e); return e; }
+  raid(n) { const a = R() * 6.28; this.toast(n > 3 ? `Ataque: ${n} máquinas se acercan` : 'Máquinas hostiles cerca', 'bad'); this.fx({ k: 'alarm' }); for (let i = 0; i < n; i++) { const b = a + rnd(-.5, .5), d = rnd(34, 42), early = this.g.s.mission < 6; this.spawn(early ? 'drone' : i % 7 === 6 && this.g.sol > 8 ? 'brute' : pick(['drone', 'spider']), Math.cos(b) * d, Math.sin(b) * d, { raid: true, on: true }); } }
+  dmgFoe(e, d, c) { e.hp -= d; e.on = true; e.hit = .12; this.fx({ k: 'spark', x: e.x, z: e.z, c }); if (e.hp > 0) return; const i = this.foes.indexOf(e); if (i < 0) return; this.foes.splice(i, 1); this.h.st.kills++; this.fx({ k: 'foeDie', x: e.x, z: e.z, big: e.k === 'boss' || e.k === 'brute' }); this.xp(FOES[e.k].xp); if (R() < .4) this.gain({ metal: e.k === 'brute' ? 15 : 3, parts: e.k === 'brute' ? 6 : R() < .4 ? 1 : 0 }); if (e.k === 'boss') { this.foes.length = 0; this.shots = this.shots.filter(s => s.mine); this.fx({ k: 'madre' }); } }
+  hurt(d, why = 'bad') { const p = this.p; if (!p || this.inv > 0 || d <= 0) return; const dm = { facil: .6, normal: 1, dura: 1.35 }[this.g.s.diff]; p.hp -= d * dm / (1 + this.sk('suit') * .3) * (this.auto ? .5 : 1); this.fx({ k: 'ouch', why }); if (p.hp <= 0) this.faint(); }
+  faint() { const p = this.p; p.hp = 45; this.h.o2 = this.o2max; for (const k in this.h.bag) this.h.bag[k] = Math.floor(this.h.bag[k] / 2); this.d = null; this.driving = false; this.foes = this.foes.filter(e => e.raid); this.shots = []; this.x = 0; this.z = 3.6; this.inv = 3; this.prog = 0; this.fx({ k: 'faint' }); this.toast('Te desmayaste. Has perdido media mochila', 'bad'); }
+  xp(n) { const h = this.h; h.xp += n; while (h.xp >= this.need) { h.xp -= this.need; h.lvl++; h.pts++; this.p.hp = Math.min(100, this.p.hp + 40); this.fx({ k: 'lvl' }); this.toast(`Nivel ${h.lvl}. Tienes un punto de mejora`, 'good'); } }
+  upgrade(k) { if (!this.h.pts || this.sk(k) >= 5) return false; this.h.pts--; this.h.sk[k] = this.sk(k) + 1; return true; }
+  buy(k) { const W = WEAPONS[k]; if (this.h.own.includes(k)) { this.h.w = k; return true; } if (!this.g.afford(W.cost)) return false; for (const r in W.cost) this.g.s.res[r] -= W.cost[r]; this.h.own.push(k); this.h.w = k; return true; }
+  medkit() { const p = this.p; if (this.h.med < 1 || p.hp > 95) return false; this.h.med--; p.hp = Math.min(100, p.hp + 55); this.fx({ k: 'heal' }); return true; }
+  craft() { if (this.g.s.res.parts < 4 || this.h.med >= 5) return false; this.g.s.res.parts -= 4; this.h.med++; return true; }
+  gain(o) { const t = []; for (const k in o) { const n = Math.min(o[k], Math.floor(this.bagMax - this.bagN)); if (n > 0) { this.h.bag[k] = (this.h.bag[k] || 0) + n; t.push([k, n]); } } if (t.length) this.fx({ k: 'gain', t }); return t.length; }
+  // --- mazmorras
+  enter(key) {
+    const D = DUNG[key], map = new Uint8Array(DN * DN), rooms = [], again = !!this.h.f[key]; this.h.x = this.x; this.h.z = this.z;
+    for (let t = 0; t < 900 && rooms.length < D.rooms; t++) { const last = rooms.length === D.rooms - 1, w = last ? 6 : 3 + Math.floor(R() * 3), h = last ? 6 : 3 + Math.floor(R() * 3), x = 1 + Math.floor(R() * (DN - w - 2)), y = 1 + Math.floor(R() * (DN - h - 2)); if (rooms.some(r => x < r.x + r.w + 1 && x + w + 1 > r.x && y < r.y + r.h + 1 && y + h + 1 > r.y)) continue; const q = rooms.at(-1); if (q && t < 600 && Math.abs(q.x - x) + Math.abs(q.y - y) > 14) continue; rooms.push({ x, y, w, h, cx: x + (w >> 1), cy: y + (h >> 1) }); }
+    for (const r of rooms) for (let j = 0; j < r.h; j++) for (let i = 0; i < r.w; i++) map[(r.y + j) * DN + r.x + i] = 1;
+    for (let i = 1; i < rooms.length; i++) { let { cx: x, cy: y } = rooms[i - 1]; const { cx, cy } = rooms[i]; while (x !== cx) { map[y * DN + x] ||= 2; x += Math.sign(cx - x); } while (y !== cy) { map[y * DN + x] ||= 2; y += Math.sign(cy - y); } }
+    const c = r => [(r.cx + .5) * CELL, (r.cy + .5) * CELL], items = []; const A = c(rooms[0]), Z = c(rooms.at(-1));
+    this.d = { key, map, rooms, items, again, seen: new Uint8Array(DN * DN) }; this.foes = this.foes.filter(e => e.raid && 0); this.shots = []; this.driving = false; [this.x, this.z] = A; items.push({ id: this.id++, k: 'exit', x: A[0], z: A[1] - 2.2 });
+    rooms.slice(1).forEach((r, i) => { const last = i === rooms.length - 2, spot = () => [(r.x + .5 + R() * (r.w - 1)) * CELL, (r.y + .5 + R() * (r.h - 1)) * CELL]; if (!last || !D.end) for (let n = Math.round(D.n + R() + i * .25); n--;) this.spawn(pick(D.foes), ...spot()); const s = spot(); items.push({ id: this.id++, k: i % 2 ? 'chest' : 'air', x: s[0], z: s[1] }); if (!last && R() < .6) { const q = spot(); items.push({ id: this.id++, k: 'chest', x: q[0], z: q[1] }); } });
+    if (D.end) this.spawn(D.end, ...Z); items.push({ id: this.id++, k: again ? 'chest' : 'goal', x: Z[0], z: Z[1] + 2 }); this.fx({ k: 'enter' });
+  }
+  leave() { const P = POIS[this.d.key]; this.d = null; this.foes = []; this.shots = []; this.x = P.x + (P.x > 0 ? -5 : 5); this.z = P.z + 3; this.inv = 2; this.fx({ k: 'leave' }); }
+  finish(key) { // premio y revelación al fondo de cada lugar
+    const s = this.g.s; this.h.f[key] = 1; this.xp(60); const L = LOGS[key], join = { azul: ['Bruno', 'bot'], hermes: ['Irina', 'cie'] }[key];
+    if (join) { const p = this.g.person(join[1]); p.name = join[0]; } if (key === 'roja') this.g.give({ sci: 45 }); if (key === 'bunker') this.g.give({ metal: 60, parts: 25, food: 25 }); if (L) this.fx({ k: 'log', L }); }
+  // --- qué se puede hacer aquí
+  near() {
+    const h = this.h, at = (o, r) => hyp(o.x - this.x, o.z - this.z) < r, s = this.g.s;
+    if (this.driving) return { l: 'Bajar del rover', t: .01, key: 'out', do: () => { this.driving = false; h.rover = { x: this.x, z: this.z, a: this.ang }; for (const [a, b] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) if (!this.blocked(h.rover.x + a, h.rover.z + b, .4)) { this.x += a; this.z += b; break; } } };
+    if (this.d) { for (const i of this.d.items) if (!i.used && at(i, 2.3)) { const guard = this.foes.some(e => e.k === 'brute' || e.k === 'boss'); if (i.k === 'goal') { if (this.d.key === 'faro') continue; return guard ? { l: 'Vence al guardián', t: 0, key: 'g', off: true } : { l: 'Investigar', t: 1.5, key: 'i' + i.id, do: () => { i.used = true; this.finish(this.d.key); } }; } if (i.k === 'exit') return { l: 'Salir', t: .5, key: 'exit', do: () => this.leave() }; if (i.k === 'air') return { l: 'Usar bombona', t: .5, key: 'i' + i.id, do: () => { i.used = true; h.o2 = this.o2max; this.fx({ k: 'heal' }); } }; return { l: 'Abrir', t: .8, key: 'i' + i.id, do: () => { i.used = true; this.gain(pick([{ parts: 5, metal: 6 }, { metal: 14 }, { sci: 9 }, { food: 8, water: 6 }])); if (R() < .3 && h.med < 5) { h.med++; this.toast('Has encontrado un botiquín', 'good'); } this.xp(6); } }; } return null; }
+    if (!h.f.lander && at({ x: 0, z: 0 }, 4)) { const m = s.res.metal + (h.bag.metal || 0); return m >= 15 ? { l: 'Reparar la nave', t: 2.5, key: 'lander', do: () => { h.f.lander = 1; s.res.metal -= 15; const b = s.buildings.find(b => b.type === 'lander'); b.hp = 100; s.energy = 35; this.fx({ k: 'done', b }); this.xp(15); } } : { l: `Falta metal: ${Math.floor(m)}/15`, t: 0, key: 'no', off: true }; }
+    const P = Object.entries(POIS).find(([k, p]) => at(p, 5.5)); if (P) { const [k, p] = P; if (k === 'capsula') { if (!h.f.capsula) return s.mission < 5 ? null : this.foes.some(e => hyp(e.x - p.x, e.z - p.z) < 16) ? { l: 'Elimina las máquinas', t: 0, key: 'no', off: true } : { l: 'Rescatar', t: 2.5, key: 'cap', do: () => { h.f.capsula = 1; const q = this.g.person('geo'); q.name = 'Nadia'; s.nextPod = s.t + 30; s.nextEvent = s.t + 20; this.xp(30); } }; } else { const lock = { hermes: 11, faro: 15 }[k]; return s.mission < (lock ?? 5) ? { l: k === 'faro' ? 'Sellado: falta descifrar la señal' : 'Cerrado por ahora', t: 0, key: 'no', off: true } : { l: `Entrar: ${p.n}`, t: .7, key: 'poi' + k, do: () => this.enter(k) }; } }
+    if (h.rover && at(h.rover, 3)) return { l: 'Conducir', t: .3, key: 'rov', do: () => { this.driving = true; this.x = h.rover.x; this.z = h.rover.z; } };
+    let b = null, bd = 2.3; for (const n of h.nodes) { const d = hyp(n.x - this.x, n.z - this.z); if (d < bd) { bd = d; b = n; } } if (!b) return null; const N = NODES[b.k];
+    if (this.bagN >= this.bagMax) return { l: 'Mochila llena: vuelve a la nave', t: 0, key: 'full', off: true };
+    return { l: N.l, t: N.t / (1 + this.sk('drill') * .35), key: 'n' + b.id, mine: b, do: () => { h.nodes.splice(h.nodes.indexOf(b), 1); this.gain(N.res); if (b.k === 'scrap' || b.k === 'ore') h.st.scrap++; if (b.k === 'ice') h.st.ice++; h.st.mined++; this.xp(5); this.fx({ k: 'mined', x: b.x, z: b.z, c: b.k }); const near = s.mission < 4; this.node(near ? pick(['scrap', 'ice']) : 0, near); } };
+  }
+  target() { // a dónde apunta la brújula
+    if (this.d) { const e = this.d.items.find(i => i.k === 'goal' && !i.used) || this.foes[0] || this.d.items[0]; return e; } const M = STORY[this.g.s.mission], w = M?.w; if (M?.raid) return this.foes[0]; if (!w) return null; if (w === 'lander') return { x: 0, z: 0 }; if (w === 'site') { const b = this.g.s.buildings.find(b => b.prog < 1); return b ? { x: w2(b.x, TYPES[b.type].size), z: w2(b.z, TYPES[b.type].size) } : null; }
+    if (w.startsWith('node:')) { let b = null, bd = 1e9; for (const n of this.h.nodes) if (NODES[n.k].res[w.slice(5)]) { const d = hyp(n.x - this.x, n.z - this.z); if (d < bd) { bd = d; b = n; } } return b; } return POIS[w];
+  }
+  update(dt, inp) { // en pasos cortos, para que nada atraviese a nada aunque el móvil vaya lento
+    const n = Math.max(1, Math.ceil(dt / .034)); for (let i = 0; i < n; i++) this.tick(dt / n, i ? { ...inp, dash: 0 } : inp);
+  }
+  tick(dt, inp) {
+    this.auto = !!inp.auto; if (inp.auto) inp = { ...inp, ...this.pilot() };
+    const h = this.h, s = this.g.s, p = this.p; if (!p) return; this.inv = Math.max(0, this.inv - dt); this.cd -= dt; this.dashCd -= dt; this.dashT -= dt; this.combat = Math.max(0, this.combat - dt);
+    // movimiento
+    const m = hyp(inp.x, inp.z), sp = this.driving ? 15 : this.dashT > 0 ? 17 : 5.6 + this.sk('boots') * .45; if (inp.dash && this.dashCd <= 0 && !this.driving) { this.dashT = .2; this.inv = Math.max(this.inv, .32); this.dashCd = 1.5 - this.sk('boots') * .18; this.dd = m > .1 ? [inp.x / m, inp.z / m] : [Math.sin(this.ang), Math.cos(this.ang)]; this.fx({ k: 'dash' }); }
+    let tx = m > .08 ? inp.x / Math.max(1, m) * sp : 0, tz = m > .08 ? inp.z / Math.max(1, m) * sp : 0; if (this.dashT > 0) { tx = this.dd[0] * sp; tz = this.dd[1] * sp; } const k = 1 - Math.exp(-dt * (this.driving ? 3 : 14)); this.vx += (tx - this.vx) * k; this.vz += (tz - this.vz) * k; this.move(this, this.vx * dt, this.vz * dt, this.driving ? 1.1 : .42); this.spd = hyp(this.vx, this.vz);
+    if (this.spd > .4) { const a = Math.atan2(this.vx, this.vz); this.ang += Math.atan2(Math.sin(a - this.ang), Math.cos(a - this.ang)) * Math.min(1, dt * (this.driving ? 5 : 12)); }
+    if (this.driving) { h.rover = { x: this.x, z: this.z, a: this.ang }; if (this.spd > 6) for (const e of [...this.foes]) if (hyp(e.x - this.x, e.z - this.z) < 2) this.dmgFoe(e, 90 * dt * 6); }
+    if (!h.rover && !this.d) { const b = s.buildings.find(b => b.type === 'rover' && b.prog >= 1); if (b) h.rover = { x: w2(b.x), z: w2(b.z) + 2.8, a: 0 }; }
+    // aire, descarga y curación
+    const base = !this.d && s.buildings.some(b => (TYPES[b.type].house || b.type === 'oxy') && b.prog >= 1 && hyp(w2(b.x, 2) - this.x, w2(b.z, 2) - this.z) < 6.5); this.base = base;
+    if (base || this.driving) h.o2 = Math.min(this.o2max, h.o2 + dt * 25); else { h.o2 -= dt * (this.d ? .6 : .8); if (h.o2 <= 0) { h.o2 = 0; this.inv = 0; this.hurt(dt * 7, 'air'); if (!this.p) return; } }
+    if (base) { p.hp = Math.min(100, p.hp + dt * 3); if (this.bagN) { const t = Object.entries(h.bag).filter(a => a[1]); for (const [r, n] of t) s.res[r] = r === 'sci' ? s.res[r] + n : Math.max(s.res[r], Math.min(this.g.cap, s.res[r] + n)); h.bag = {}; this.fx({ k: 'drop', t }); } }
+    // obra a mano
+    if (!this.d) for (const b of s.buildings) if (b.prog < 1) { const n = TYPES[b.type].size; if (hyp(w2(b.x, n) - this.x, w2(b.z, n) - this.z) < n + 2.6) { b.prog = Math.min(.999, b.prog + dt * (.65 + this.sk('eng') * .45) / TYPES[b.type].work); this.fx({ k: 'weld', x: w2(b.x, n), z: w2(b.z, n) }); break; } }
+    if (!this.d && !this.driving && h.f.lander && this.combat <= 0 && s.res.metal > 1) for (const b of s.buildings) if (b.prog >= 1 && b.hp < 99) { const n = TYPES[b.type].size; if (hyp(w2(b.x, n) - this.x, w2(b.z, n) - this.z) < n + 1.8) { b.hp = Math.min(100, b.hp + dt * (9 + this.sk('eng') * 5)); s.res.metal -= dt * .6; this.fx({ k: 'weld', x: w2(b.x, n), z: w2(b.z, n) }); break; } }
+    // acción contextual
+    const a = this.act = this.near(); if (a && !a.off && inp.act && (this.lock !== a.key)) { if (this.pk !== a.key) { this.pk = a.key; this.prog = 0; } this.prog += dt / Math.max(.01, a.t); if (a.mine && R() < dt * 9) this.fx({ k: 'chip', x: a.mine.x, z: a.mine.z }); if (this.prog >= 1) { this.prog = 0; this.pk = null; this.lock = a.mine ? null : a.key; a.do(); } } else { this.prog = 0; this.pk = null; if (!inp.act) this.lock = null; else if (!a) this.lock = null; }
+    // disparo con apuntado automático
+    let best = null, bd = 17; for (const e of this.foes) { const d = hyp(e.x - this.x, e.z - this.z); if (d < bd && this.see(this.x, this.z, e.x, e.z)) { bd = d; best = e; } } this.aim = best; if (best) this.combat = 3; const W = this.W;
+    if ((inp.fire || inp.auto && best) && this.cd <= 0 && !this.driving) { this.cd = W.cd; const an = best ? Math.atan2(best.x - this.x, best.z - this.z) : this.ang; this.ang = an; this.shots.push({ id: this.id++, mine: true, x: this.x + Math.sin(an) * .6, z: this.z + Math.cos(an) * .6, vx: Math.sin(an) * W.sp, vz: Math.cos(an) * W.sp, l: .8, dmg: W.dmg * (1 + this.sk('gun') * .25), c: W.c ?? 0xfff0a0, y: best && FOES[best.k].fly ? 1.5 : 1 }); this.fx({ k: 'shot' }); }
+    this.foeStep(dt); this.shotStep(dt); if (this.d) this.reveal(); else { h.x = this.x; h.z = this.z; this.world(dt); }
+  }
+  pilot() { // con la vista de colonia, el personaje se defiende solo sin alejarse de la base
+    const b = this.aim; if (this.driving || this.d) return {}; if (this.p.hp < 35 && this.h.med) this.medkit(); let x = 0, z = 0; const hx = -this.x, hz = 5 - this.z, l = hyp(hx, hz) || 1;
+    if (b) { const d = hyp(b.x - this.x, b.z - this.z) || 1, k = d < 6 ? -1 : d > 11 ? .6 : 0, s = Math.sin(this.g.s.t * 4) > 0 ? .7 : -.7; x = (b.x - this.x) / d * k - (b.z - this.z) / d * s; z = (b.z - this.z) / d * k + (b.x - this.x) / d * s; if (l > 14) { x += hx / l; z += hz / l; } } else if (l > 7) { x = hx / l; z = hz / l; } return { x, z };
+  }
+  reveal() { const i = Math.floor(this.x / CELL), j = Math.floor(this.z / CELL); for (let a = -3; a < 4; a++) for (let b = -3; b < 4; b++) { const k = (j + b) * DN + i + a; if (i + a >= 0 && i + a < DN && k >= 0 && k < DN * DN) this.d.seen[k] = 1; } }
+  world(dt) {
+    const h = this.h, s = this.g.s, t = s.t % 24, M = STORY[s.mission]; if (this.combat > 0) { s.nextEvent = Math.max(s.nextEvent, s.t + 1.5); s.nextPod = Math.max(s.nextPod, s.t + 1.5); }
+    if (M?.raid && !this.foes.length) this.raid(M.raid - M.g(s) || 1);
+    if (s.mission === 5 && !h.f.capsula && !h.f.guard && hyp(this.x - 46, this.z + 18) < 24) { h.f.guard = 1; this.spawn('drone', 50, -14); this.spawn('spider', 43, -23); }
+    if (s.mission > 6 && !h.f.madre && t > 20.5 && h.raid < this.g.sol && this.g.sol >= h.raid + (this.g.sol > 12 ? 3 : 2)) { h.raid = this.g.sol; this.raid(Math.min(11, 3 + Math.floor(this.g.sol * .33))); }
+    if (this.foes.length && t > 6.5 && t < 8 && s.mission > 6) { const n = this.foes.length; this.foes = this.foes.filter(e => !e.raid || hyp(e.x - this.x, e.z - this.z) < 18); if (n && !this.foes.length) this.toast('Al amanecer, las máquinas se retiran', 'good'); }
+    if (this.combat <= 0 && R() < dt * .012 && s.mission > 5 && !h.f.madre && Math.max(Math.abs(this.x), Math.abs(this.z)) > 40 && this.foes.length < 3) { const a = R() * 6.28; for (let i = 0; i < 2; i++) this.spawn(pick(['drone', 'spider']), this.x + Math.cos(a) * 20 + i * 2, this.z + Math.sin(a) * 20, { on: true }); }
+    this.tt = (this.tt || 0) - dt; if (this.tt <= 0 && this.foes.length) { this.tt = .55; for (const b of s.buildings) if (b.type === 'turret' && this.g.working(b) && b.pw > .5) { const x = w2(b.x), z = w2(b.z), e = this.foes.find(e => hyp(e.x - x, e.z - z) < 20); if (e) { this.fx({ k: 'turret', id: b.id, x: e.x, z: e.z }); this.dmgFoe(e, 22); } } }
+  }
+  foeStep(dt) {
+    this.flowT -= dt; if (this.d && this.flowT <= 0) { this.flowT = .4; this.ff = this.flow(this.x, this.z); }
+    for (const e of [...this.foes]) {
+      const F = FOES[e.k]; e.cd -= dt; e.hit = Math.max(0, (e.hit || 0) - dt); let tx = this.x, tz = this.z, d = hyp(tx - e.x, tz - e.z); const see = d < 26 && this.see(e.x, e.z, tx, tz); if (!e.on) { if (d < 13 && see) e.on = true; else continue; } if (d > 60 && !e.raid) { this.foes.splice(this.foes.indexOf(e), 1); continue; }
+      let tb = null; if (e.raid && d > (this.g.s.mission < 6 ? 99 : 14)) { let bd = 1e9; for (const b of this.g.s.buildings) { const n = TYPES[b.type].size, q = hyp(w2(b.x, n) - e.x, w2(b.z, n) - e.z) + (b.hp < (TYPES[b.type].house || TYPES[b.type].prio === 0 ? 54 : 41) ? 40 : 0); if (q < bd) { bd = q; tb = b; } } if (tb) { const n = TYPES[tb.type].size; tx = w2(tb.x, n); tz = w2(tb.z, n); d = Math.max(0, hyp(tx - e.x, tz - e.z) - n * .85); } }
+      if (e.k === 'boss') { this.boss(e, dt, d, see); continue; }
+      let gx = tx - e.x, gz = tz - e.z; if (this.d && !see && this.ff) { const t = this.follow(this.ff, e.x, e.z); if (t) { gx = t[0] - e.x; gz = t[1] - e.z; } } const l = hyp(gx, gz) || 1, keep = F.fly ? 6 : F.range * .75; e.a = Math.atan2(tx - e.x, tz - e.z); let v = d > keep || (this.d && !see) ? 1 : F.fly && d < 4 ? -.7 : 0; if (e.wind > 0) v = 0; let mx = gx / l * v, mz = gz / l * v; if (F.fly) { e.ph += dt; mx += -gz / l * Math.sin(e.ph * .9 + e.id) * .6; mz += gx / l * Math.sin(e.ph * .9 + e.id) * .6; }
+      for (const o of this.foes) if (o !== e) { const q = hyp(o.x - e.x, o.z - e.z); if (q < 1.4 && q > .01) { mx += (e.x - o.x) / q * .7; mz += (e.z - o.z) / q * .7; } }
+      if (F.fly && !this.d) { e.x += mx * F.sp * dt; e.z += mz * F.sp * dt; } else this.move(e, mx * F.sp * dt, mz * F.sp * dt, F.r * .8); e.mv = hyp(mx, mz);
+      if (e.wind > 0) { e.wind -= dt; if (e.wind <= 0 && !tb && hyp(this.x - e.x, this.z - e.z) < F.range + .5) this.hurt(F.dmg); if (e.wind <= 0 && e.k === 'brute') this.fx({ k: 'slam', x: e.x, z: e.z }); continue; }
+      if (e.cd <= 0 && d < F.range && (see || tb)) { e.cd = F.cd * rnd(.85, 1.2); if (tb) { { const vital = TYPES[tb.type].house || TYPES[tb.type].prio === 0; tb.hp = Math.max(Math.min(tb.hp, vital ? 50 : 37), tb.hp - F.dmg * .3 * this.g.dmgMul()); } this.fx({ k: 'spark', x: tx, z: tz, c: 0xff5030 }); } else if (F.fly) this.bolt(e.x, e.z, e.a, 9, F.dmg); else e.wind = e.k === 'brute' ? .65 : .32; }
+    }
+  }
+  bolt(x, z, a, sp, dmg) { this.shots.push({ id: this.id++, x, z, vx: Math.sin(a) * sp, vz: Math.cos(a) * sp, l: 3, dmg, c: 0xff4a30, y: 1 }); }
+  boss(e, dt, d, see) {
+    const F = FOES.boss, fury = e.hp < e.max * .5; e.a = Math.atan2(this.x - e.x, this.z - e.z);
+    if (e.ch > 0) { e.ch -= dt; if (e.ch < .55) { this.move(e, e.cx * 15 * dt, e.cz * 15 * dt, F.r * .7); if (hyp(this.x - e.x, this.z - e.z) < 2.6) this.hurt(F.dmg), this.inv = Math.max(this.inv, .5); } e.warn = e.ch > .55; return; } e.warn = false;
+    if (see && d > 4) this.move(e, Math.sin(e.a) * F.sp * dt, Math.cos(e.a) * F.sp * dt, F.r * .7); e.mv = 1;
+    if (e.cd > 0 || !see) return; e.n = (e.n || 0) + 1; const m = e.n % 4;
+    if (m === 1 || (m === 3 && fury)) { const n = fury ? 18 : 12, o = R(); for (let i = 0; i < n; i++) this.bolt(e.x, e.z, (i + o) / n * 6.283, 7, 11); e.cd = 1.5; this.fx({ k: 'slam', x: e.x, z: e.z }); }
+    else if (m === 2) { e.ch = 1.35; e.cx = Math.sin(e.a); e.cz = Math.cos(e.a); e.cd = 1; this.fx({ k: 'alarm' }); }
+    else if (m === 3) { for (let i = -2; i < 3; i++) this.bolt(e.x, e.z, e.a + i * .2, 10, 10); e.cd = 1.1; }
+    else { if (this.foes.length < 5) for (let i = 0; i < 2; i++) this.spawn('spider', e.x + (i ? 1.5 : -1.5), e.z, { on: true, hp: 30 }); e.cd = 1.8; }
+  }
+  shotStep(dt) {
+    for (const s of [...this.shots]) {
+      s.x += s.vx * dt; s.z += s.vz * dt; s.l -= dt; let dead = s.l <= 0 || (this.d ? this.solid(s.x, s.z) : false);
+      if (!dead && s.mine) { for (const e of this.foes) if (hyp(e.x - s.x, e.z - s.z) < FOES[e.k].r + .45) { dead = true; const ch = this.W.chain; if (ch) { let from = e; const done = [e]; for (let i = 0; i < ch; i++) { const n = this.foes.find(o => !done.includes(o) && hyp(o.x - from.x, o.z - from.z) < 7); if (!n) break; this.fx({ k: 'arc', a: [from.x, from.z], b: [n.x, n.z] }); done.push(n); from = n; } done.slice(1).forEach(o => this.dmgFoe(o, s.dmg * .6, s.c)); } this.dmgFoe(e, s.dmg, s.c); break; } }
+      else if (!dead && hyp(this.x - s.x, this.z - s.z) < (this.driving ? 1.4 : .6)) { dead = true; this.hurt(this.driving ? s.dmg * .4 : s.dmg); if (!this.shots.length) return; }
+      if (dead) { const i = this.shots.indexOf(s); if (i >= 0) this.shots.splice(i, 1); }
+    }
+  }
+}

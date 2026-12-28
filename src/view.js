@@ -1,14 +1,10 @@
 import * as THREE from 'three';
 import { GRID, TYPES } from './data.js';
 import { BUILD, M, roverModel, personModel } from './models.js';
+import { height, noise, hash, ROCKS, w2 } from './terrain.js';
+import { AdvView } from './advview.js';
+export { w2 };
 const C = GRID / 2, lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rnd = (a, b) => a + Math.random() * (b - a);
-export const w2 = (g, n = 1) => (g - C) * 2 + n;
-const hash = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
-const noise = (x, z) => { const i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j, s = t => t * t * (3 - 2 * t); return lerp(lerp(hash(i, j), hash(i + 1, j), s(u)), lerp(hash(i, j + 1), hash(i + 1, j + 1), s(u)), s(v)); };
-function height(x, z) {
-  const d = Math.pow(x ** 4 + z ** 4, .25), r = clamp((d - 31) / 34, 0, 1), rim = Math.sin(clamp((d - 31) / 30, 0, 1) * Math.PI);
-  return r * r * 13 * noise(x * .035 + 9, z * .035) + rim * 5 * noise(x * .09, z * .09 + 4) + r * 3 * noise(x * .22, z * .22) - (d > 95 ? (d - 95) * .02 : 0);
-}
 const KEYS = [ // hora, cielo alto, horizonte, luz, intensidad, ambiente
   [0, 0x070510, 0x1a0f1c, 0x8fa4e0, .55, .55], [5, 0x0d0a1c, 0x2b1a2c, 0x8fa4e0, .55, .55], [6.3, 0x4a4a6b, 0x86b4d6, 0xbcd6f5, 1.2, .8],
   [8.5, 0xa8694c, 0xe0a57c, 0xffe3c4, 2.9, 1.15], [13, 0xb57650, 0xe8b288, 0xfff0dc, 3.4, 1.3], [16.5, 0x9c5d46, 0xe09a72, 0xffd2a4, 2.7, 1.1],
@@ -23,31 +19,31 @@ export class View {
     this.t = new THREE.Vector3(0, 0, 0); this.goal = this.t.clone(); this.yaw = .7; this.dist = 30; this.gdist = 30; this.pitch = .85; this.shake = 0; this.time = 0;
     this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -.0006; this.sun.shadow.normalBias = .05;
     this.hemi = new THREE.HemisphereLight(0xffd8b8, 0x7a4030, 1); this.scene.add(this.sun, this.sun.target, this.hemi);
-    this.world = new THREE.Group(); this.scene.add(this.world);
+    this.out = new THREE.Group(); this.scene.add(this.out); this.world = new THREE.Group(); this.out.add(this.world);
     this.sky(); this.ground(); this.particles();
     this.b = new Map(); this.p = new Map(); this.m = new Map(); this.trucks = []; this.beams = []; this.ray = new THREE.Raycaster();
-    this.glowT = this.glowTex(); this.addGhost(); this.resize(); addEventListener('resize', () => this.resize());
+    this.glowT = this.glowTex(); this.addGhost(); this.av = new AdvView(this); this.person = false; this.k = 0; this.resize(); addEventListener('resize', () => this.resize());
   }
   resize() { const w = innerWidth, h = innerHeight; this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.fov = w < h ? 50 : 38; this.cam.updateProjectionMatrix(); }
   glowTex() { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.35, 'rgba(255,255,255,.35)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); }
   sky() {
     this.skyU = { a: { value: new THREE.Color() }, b: { value: new THREE.Color() }, s: { value: new THREE.Vector3(0, 1, 0) }, g: { value: new THREE.Color() } };
     const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: this.skyU, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform vec3 a,b,g,s;varying vec3 d;void main(){vec3 n=normalize(d);float h=max(n.y,0.);vec3 c=mix(b,a,pow(min(h*1.9,1.),.55));float k=max(dot(n,s),0.);c+=g*(pow(k,900.)*3.+pow(k,14.)*.35);gl_FragColor=vec4(c,1.);\n#include <colorspace_fragment>\n}' });
-    this.dome = new THREE.Mesh(new THREE.SphereGeometry(300, 24, 14), m); this.scene.add(this.dome);
+    this.dome = new THREE.Mesh(new THREE.SphereGeometry(300, 24, 14), m); this.out.add(this.dome);
     const p = []; for (let i = 0; i < 900; i++) { V.randomDirection(); V.y = Math.abs(V.y) + .03; V.normalize().multiplyScalar(280); p.push(V.x, V.y, V.z); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); this.stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, transparent: true, fog: false, depthWrite: false })); this.scene.add(this.stars);
-    const mm = new THREE.MeshBasicMaterial({ color: 0xd9cfc8, fog: false, transparent: true }); this.moons = new THREE.Group(); const a = new THREE.Mesh(new THREE.IcosahedronGeometry(6, 1), mm), b = new THREE.Mesh(new THREE.IcosahedronGeometry(3, 1), mm); a.position.set(-120, 90, -200); b.position.set(110, 130, -190); this.moons.add(a, b); this.scene.add(this.moons);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); this.stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, transparent: true, fog: false, depthWrite: false })); this.out.add(this.stars);
+    const mm = new THREE.MeshBasicMaterial({ color: 0xd9cfc8, fog: false, transparent: true }); this.moons = new THREE.Group(); const a = new THREE.Mesh(new THREE.IcosahedronGeometry(6, 1), mm), b = new THREE.Mesh(new THREE.IcosahedronGeometry(3, 1), mm); a.position.set(-120, 90, -200); b.position.set(110, 130, -190); this.moons.add(a, b); this.out.add(this.moons);
   }
   ground() {
     const g = new THREE.PlaneGeometry(300, 300, 130, 130).toNonIndexed(); g.rotateX(-H2); const p = g.attributes.position, col = new Float32Array(p.count * 3), A = new THREE.Color(0xd8794c), B = new THREE.Color(0xb85c3a), D = new THREE.Color(0xf0b07c);
     for (let i = 0; i < p.count; i++) p.setY(i, height(p.getX(i), p.getZ(i)));
     for (let i = 0; i < p.count; i += 3) { const x = p.getX(i), z = p.getZ(i), n = noise(x * .07, z * .07), f = hash(x, z) * .14; c1.copy(B).lerp(A, clamp(n * 1.3 + f, 0, 1)).lerp(D, clamp(noise(x * .16 + 40, z * .16) * 1.5 - .85, 0, .8)); for (let j = 0; j < 3; j++) c1.toArray(col, (i + j) * 3); }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true })); m.receiveShadow = true; this.scene.add(m);
-    const rg = new THREE.DodecahedronGeometry(1, 0), n = 420, im = new THREE.InstancedMesh(rg, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), n), o = new THREE.Object3D();
-    for (let i = 0; i < n; i++) { let x, z, d; do { x = rnd(-100, 100); z = rnd(-100, 100); d = Math.max(Math.abs(x), Math.abs(z)); } while (d < 28.5); const s = Math.pow(Math.random(), 3) * (d > 40 ? 4.5 : 1.8) + .25; o.position.set(x, height(x, z) + s * .15, z); o.rotation.set(rnd(0, 6), rnd(0, 6), rnd(0, 6)); o.scale.set(s, s * rnd(.5, 1), s * rnd(.7, 1.1)); o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, c1.set(0x8a4530).lerp(D, Math.random() * .5)); }
-    im.castShadow = im.receiveShadow = true; this.scene.add(im);
-    const pg = new THREE.InstancedMesh(rg, im.material, 260); for (let i = 0; i < 260; i++) { const s = rnd(.05, .16); o.position.set(rnd(-28, 28), .03, rnd(-28, 28)); o.scale.set(s, s * .6, s); o.rotation.y = rnd(0, 6); o.updateMatrix(); pg.setMatrixAt(i, o.matrix); pg.setColorAt(i, c1.set(0x7d3e2b).lerp(D, Math.random() * .3)); } this.scene.add(pg);
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true })); m.receiveShadow = true; this.out.add(m);
+    const rg = new THREE.DodecahedronGeometry(1, 0), n = ROCKS.length, im = new THREE.InstancedMesh(rg, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), n), o = new THREE.Object3D();
+    ROCKS.forEach((k, i) => { o.position.set(k.x, height(k.x, k.z) + k.s * .15, k.z); o.rotation.set(...k.r); o.scale.set(k.s, k.s * k.q[0], k.s * k.q[1]); o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, c1.set(0x8a4530).lerp(D, k.c * .5)); });
+    im.castShadow = im.receiveShadow = true; this.out.add(im);
+    const pg = new THREE.InstancedMesh(rg, im.material, 260); for (let i = 0; i < 260; i++) { const s = rnd(.05, .16); o.position.set(rnd(-28, 28), .03, rnd(-28, 28)); o.scale.set(s, s * .6, s); o.rotation.y = rnd(0, 6); o.updateMatrix(); pg.setMatrixAt(i, o.matrix); pg.setColorAt(i, c1.set(0x7d3e2b).lerp(D, Math.random() * .3)); } this.out.add(pg);
   }
   particles() {
     const N = this.PN = 420; this.pp = new Float32Array(N * 3).fill(-99); this.pc = new Float32Array(N * 3); this.ps = new Float32Array(N); this.pd = Array.from({ length: N }, () => ({ l: 0 })); this.pi = 0;
@@ -69,8 +65,8 @@ export class View {
     if (this.gt !== type) { if (this.gmod) this.ghost.remove(this.gmod); this.gmod = BUILD[type](); this.ghost.add(this.gmod); this.gt = type; }
     this.ghost.visible = this.grid.visible = true; this.ghost.position.set(w2(x, n), 0, w2(z, n)); this.gpad.scale.setScalar(n * 2); this.gm.color.set(ok ? 0x39c0ff : 0xff3322);
   }
-  load(sim) {
-    this.sim = sim; this.world.clear(); this.b.clear(); this.p.clear(); this.m.clear(); this.trucks = []; this.beams = []; this.select(null); this.setGhost(null);
+  load(sim, adv) {
+    this.sim = sim; this.adv = adv; this.av.load(adv); this.person = !!adv; this.k = adv ? 1 : 0; if (adv) { this.yaw = .5; this.t.set(adv.x, 0, adv.z); } this.world.clear(); this.b.clear(); this.p.clear(); this.m.clear(); this.trucks = []; this.beams = []; this.select(null); this.setGhost(null);
     for (const d of sim.s.deposits) { const g = new THREE.Group(), n = 6; for (let i = 0; i < n; i++) { const m = d.k === 'ice' ? M.ice : i % 3 === 0 ? M.copper : M.ore, s = rnd(.18, .42), o = new THREE.Mesh(d.k === 'ice' ? CONE : ICO, m); o.scale.set(s, s * (d.k === 'ice' ? rnd(1, 2.2) : rnd(.6, 1)), s); o.position.set(rnd(-.75, .75), s * .35, rnd(-.75, .75)); o.rotation.set(rnd(-.3, .3), rnd(0, 6), rnd(-.3, .3)); o.castShadow = true; g.add(o); } g.position.set(w2(d.x), 0, w2(d.z)); d.x0 = 1; this.world.add(g); g.userData.dep = d.x + ',' + d.z; }
     sim.s.buildings.forEach(b => this.addB(b)); for (const m of sim.s.meteors) this.addM(m);
     this.goal.set(0, 0, 0); this.gdist = 26;
@@ -86,6 +82,7 @@ export class View {
   addM(m) { const g = new THREE.Group(), o = new THREE.Mesh(ICO, new THREE.MeshStandardMaterial({ color: 0x33201c, emissive: 0xff5a1e, emissiveIntensity: 1.6, flatShading: true })); o.scale.setScalar(.5); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowT, color: 0xff8a3a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); s.scale.setScalar(5); g.add(o, s); const tg = new THREE.Mesh(new THREE.RingGeometry(.8, 1, 28).rotateX(-H2), new THREE.MeshBasicMaterial({ color: 0xff3a22, transparent: true, depthWrite: false })); tg.position.set(w2(m.x, 0), .12, w2(m.z, 0)); this.world.add(g, tg); this.m.set(m.id, { g, m, tg }); }
   beam(a, b, c = 0x7fe3ff) { const d = a.distanceTo(b), o = new THREE.Mesh(BEAM, new THREE.MeshBasicMaterial({ color: c, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); o.scale.set(1, 1, d); o.position.copy(a); o.lookAt(b); this.scene.add(o); this.beams.push({ o, l: .22 }); }
   fx(f) {
+    this.av.fx(f);
     if (f.k === 'add') this.addB(f.b);
     if (f.k === 'del') { const e = this.b.get(f.id); if (e) { this.world.remove(e.g); this.b.delete(f.id); this.puff(e.g.position.x, .8, e.g.position.z, f.boom ? 40 : 16, { v: 3, s: .6 }); this.world.children.forEach(o => { if (o.userData.dep === e.b.x + ',' + e.b.z) o.scale.setScalar(1); }); } }
     if (f.k === 'done') { const e = this.b.get(f.b.id); if (e) this.puff(e.g.position.x, .3, e.g.position.z, 26, { v: 2.5, s: .5, up: .5 }); }
@@ -110,7 +107,7 @@ export class View {
   people(dt, hour) {
     const s = this.sim.s, seen = new Set(), night = hour < 5.5 || hour > 20.5;
     for (const p of s.people) {
-      seen.add(p.id); let e = this.p.get(p.id);
+      if (p.hero) continue; seen.add(p.id); let e = this.p.get(p.id);
       if (!e) { const o = personModel(p.job); o.scale.setScalar(1.05); o.position.set(rnd(-3, 3), 0, rnd(2, 4)); this.world.add(o); e = { o, wait: rnd(0, 4), to: o.position.clone(), leg: [o.getObjectByName('leg-1'), o.getObjectByName('leg1')], ph: 0 }; this.p.set(p.id, e); }
       e.o.visible = !p.away && !(e.inside && e.wait > 0); if (p.away) continue;
       e.wait -= dt; const q = e.o.position; let dx = e.to.x - q.x, dz = e.to.z - q.z, d = Math.hypot(dx, dz);
@@ -126,9 +123,11 @@ export class View {
   }
   frame(dt, speed) {
     const sim = this.sim; this.time += dt; const T = this.time, adt = dt * Math.min(speed, 3); if (!sim) return; const s = sim.s, h = sim.hour, W = s.weather?.type;
-    // cámara
-    this.t.lerp(this.goal, 1 - Math.exp(-dt * 10)); this.dist = lerp(this.dist, this.gdist, 1 - Math.exp(-dt * 8)); const pit = clamp(.42 + this.dist * .013, .5, 1.05); this.pitch = pit; const cp = Math.cos(pit), sh = this.shake = Math.max(0, this.shake - dt * 1.5);
-    this.cam.position.set(this.t.x + Math.sin(this.yaw) * cp * this.dist + rnd(-sh, sh) * .4, Math.sin(pit) * this.dist, this.t.z + Math.cos(this.yaw) * cp * this.dist + rnd(-sh, sh) * .4); this.cam.lookAt(this.t.x, .5, this.t.z);
+    // cámara: desde arriba o detrás del personaje, con transición
+    const A = this.adv, per = A && this.person && !this.gt; this.k = lerp(this.k, per ? 1 : 0, 1 - Math.exp(-dt * 6)); if (A?.d !== this.lastD) { this.lastD = A?.d; if (A) this.t.set(A.x, 0, A.z); }
+    if (per) { V.set(A.x + Math.sin(A.ang) * (A.driving ? 2.5 : .6), A.d ? 0 : height(A.x, A.z), A.z + Math.cos(A.ang) * (A.driving ? 2.5 : .6)); this.t.lerp(V, 1 - Math.exp(-dt * 9)); } else { this.goal.y = 0; this.t.lerp(this.goal, 1 - Math.exp(-dt * 10)); }
+    const near = A?.d ? 16 : A?.driving ? 22 : 17; this.dist = lerp(this.dist, per ? near : this.gdist, 1 - Math.exp(-dt * 6)); const pit = lerp(clamp(.42 + this.dist * .013, .5, 1.05), A?.d ? 1 : .66, this.k), cp = Math.cos(pit), sh = this.shake = Math.max(0, this.shake - dt * 1.5);
+    this.cam.position.set(this.t.x + Math.sin(this.yaw) * cp * this.dist + rnd(-sh, sh) * .4, this.t.y + Math.sin(pit) * this.dist, this.t.z + Math.cos(this.yaw) * cp * this.dist + rnd(-sh, sh) * .4); if (per && !A.d) this.cam.position.y = Math.max(this.cam.position.y, height(this.cam.position.x, this.cam.position.z) + 1.5); this.cam.lookAt(this.t.x, this.t.y + .5 + this.k * .8, this.t.z);
     // cielo y luz
     let i = 0; while (KEYS[i + 1][0] < h) i++; const a = KEYS[i], b = KEYS[i + 1], f = (h - a[0]) / (b[0] - a[0]); this.storm = lerp(this.storm, W === 'dust' ? 1 : 0, dt * .5);
     const st = this.storm, u = this.skyU, day = clamp(sim.sun * 3, 0, 1); u.a.value.set(a[1]).lerp(c2.set(b[1]), f); u.b.value.set(a[2]).lerp(c2.set(b[2]), f); const sc = c2.set(0x9a4f2c).multiplyScalar(.25 + day * .75); u.a.value.lerp(sc, st * .9); u.b.value.lerp(sc, st * .9);
@@ -137,7 +136,7 @@ export class View {
     const ang = (h - 6) / 12 * Math.PI, isDay = h > 5.8 && h < 18.2; V.set(Math.cos(ang), Math.sin(ang), .45).normalize(); if (isDay) V.y = Math.max(V.y, .12); else V.set(-.4, .8, -.45).normalize(); u.s.value.copy(V); u.g.value.set(isDay ? a[3] : 0x000000).multiplyScalar(1 - st * .8);
     this.sun.color.set(a[3]).lerp(c2.set(b[3]), f); this.sun.intensity = lerp(a[4], b[4], f) * (1 - st * .7) + (this.flash = Math.max(0, (this.flash || 0) - dt * .4)) * 8; this.hemi.intensity = lerp(a[5], b[5], f) * 1.1; this.hemi.color.copy(u.b.value).lerp(c2.set(0xffffff), .35);
     const sr = clamp(this.dist * .85, 16, 42); if (Math.abs((this.sr || 0) - sr) > 2) { this.sr = sr; const c = this.sun.shadow.camera; c.left = c.bottom = -sr; c.right = c.top = sr; c.near = 5; c.far = 160; c.updateProjectionMatrix(); }
-    this.sun.position.copy(V.normalize()).multiplyScalar(80).add(this.t); this.sun.target.position.copy(this.t); this.dome.position.copy(this.t); this.stars.position.copy(this.t); this.moons.position.copy(this.t); const ni = 1 - clamp(sim.sun * 4 + (isDay ? .3 : 0), 0, 1); this.stars.material.opacity = ni * (1 - st); this.moons.children[0].material.opacity = .25 + ni * .75; this.moons.visible = st < .5;
+    this.sun.position.copy(V.normalize()).multiplyScalar(80).add(this.t); this.sun.target.position.copy(this.t); this.dome.position.copy(this.t); this.stars.position.copy(this.t); this.moons.position.copy(this.t); const ni = 1 - clamp(sim.sun * 4 + (isDay ? .3 : 0), 0, 1); this.stars.material.opacity = ni * (1 - st); this.moons.children[0].material.opacity = .25 + ni * .75; this.moons.visible = st < .5; this.ni = ni; this.dust.visible = !A?.d; if (A?.d) { this.scene.fog.color.set(0x120c12); this.scene.fog.near = 16; this.scene.fog.far = 42; this.sun.intensity = .25; this.hemi.intensity = .75; this.hemi.color.set(A.d.key === 'azul' ? 0x6fb8e0 : A.d.key === 'roja' ? 0xe08060 : 0xaab4c8); } this.r.setClearColor(A?.d ? 0x120c12 : 0, 1);
     M.win.emissiveIntensity = .15 + ni * 1.6 * (s.dark ? .1 : 1); M.cyan.emissiveIntensity = s.dark ? .1 : 1 + ni;
     // edificios
     for (const e of this.b.values()) {
@@ -147,7 +146,7 @@ export class View {
       if (B.prog >= 1 && B.hp < 45 && Math.random() < adt * 6) this.puff(e.g.position.x, 1.2, e.g.position.z, 1, { c: 0x3a2c2c, s: .5, v: .5, up: 3, life: 2 });
       const P = e.parts, act = on && (B.eff ?? 1) > .02; if (P.sunhead) { P.sunhead.rotation.z = isDay ? clamp(Math.PI / 2 - ang, -1, 1) * -.8 : 0; }
       if (act) { if (P.spin) P.spin.rotation.y += adt * 3; if (P.drill) { P.drill.rotation.y += adt * 8; P.drill.position.y = .95 + Math.sin(T * 2) * .12; } if (P.wheel) P.wheel.rotation.z += adt * 2.5; if (P.dish) P.dish.rotation.y += adt * .35; if (P.gun && !this.m.size) P.gun.rotation.set(0, P.gun.rotation.y + adt * .5, 0); if (B.type === 'factory' && Math.random() < adt * 4) this.puff(e.g.position.x - 1, 2.1, e.g.position.z - 1.2, 1, { c: 0xe8dcd4, s: .4, v: .35, up: 4, life: 2 }); }
-      if (P.parked) P.parked.visible = [...this.b.values()].filter(x => x.b.type === 'rover').indexOf(e) >= s.exps.length;
+      if (P.parked) P.parked.visible = !(A && A.h.rover) && [...this.b.values()].filter(x => x.b.type === 'rover').indexOf(e) >= s.exps.length;
     }
     const se = this.b.get(this.selId); this.sel.visible = !!se; if (se) { this.sel.position.x = se.g.position.x; this.sel.position.z = se.g.position.z; this.sel.scale.setScalar(se.n * 1.35 + Math.sin(T * 4) * .06); }
     for (const e of this.m.values()) { const k = clamp((s.t - e.m.t0) / (e.m.t1 - e.m.t0), 0, 1), y = (1 - k) * 26, o = (1 - k) * 14, p = e.g.position; p.set(w2(e.m.x, 0) + Math.cos(e.m.a) * o, y + .3, w2(e.m.z, 0) + Math.sin(e.m.a) * o); e.g.children[0].rotation.x += dt * 5; e.tg.scale.setScalar(2.6 - k * 1.6); e.tg.material.opacity = .3 + k * .7; if (speed) this.puff(p.x, p.y, p.z, 1, { c: 0xff9a4a, s: .55, v: .4, life: .7 }); }
@@ -156,7 +155,8 @@ export class View {
     for (const e of [...this.beams]) { e.l -= dt; e.o.material.opacity = e.l / .22; if (e.l <= 0) { this.scene.remove(e.o); this.beams.splice(this.beams.indexOf(e), 1); } }
     for (let i = 0; i < this.PN; i++) { const d = this.pd[i]; if (d.l <= 0) { this.ps[i] = 0; continue; } d.l -= dt; d.v[1] -= d.g * dt; for (let j = 0; j < 3; j++) this.pp[i * 3 + j] += d.v[j] * dt; this.ps[i] = d.s * Math.min(1, d.l / d.L * 1.6) * this.r.getPixelRatio() * .9; }
     for (const k of ['position', 'color', 'size']) this.pts.geometry.attributes[k].needsUpdate = true;
-    const dp = this.dust.geometry.attributes.position, v = dt * (1.2 + st * 26) * (speed ? 1 : .2); for (let i = 0; i < dp.count; i++) { let x = dp.getX(i) + v * (1 + (i % 5) * .15); if (x > 40) x -= 80; dp.setX(i, x); if (W === 'cold') { let y = dp.getY(i) - dt; dp.setY(i, y < 0 ? 16 : y); } } dp.needsUpdate = true; this.dust.position.set(this.t.x, 0, this.t.z); this.dust.material.opacity = .12 + st * .6 + (W === 'cold' ? .5 : 0); this.dust.material.color.set(W === 'cold' ? 0xffffff : 0xf0b98c).multiplyScalar(.35 + day * .65);
+    const dp = this.dust.geometry.attributes.position, v = dt * (1.2 + st * 26) * (speed ? 1 : .2); for (let i = 0; i < dp.count; i++) { let x = dp.getX(i) + v * (1 + (i % 5) * .15); if (x > 40) x -= 80; dp.setX(i, x); if (W === 'cold') { let y = dp.getY(i) - dt; dp.setY(i, y < 0 ? 16 : y); } } dp.needsUpdate = true; this.dust.position.set(this.t.x, this.t.y, this.t.z); this.dust.material.opacity = .12 + st * .6 + (W === 'cold' ? .5 : 0); this.dust.material.color.set(W === 'cold' ? 0xffffff : 0xf0b98c).multiplyScalar(.35 + day * .65);
+    this.av.frame(dt, per);
     this.r.render(this.scene, this.cam);
   }
 }

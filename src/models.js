@@ -11,7 +11,7 @@ export const M = {
   pad: std(0x7a5448), visor: std(0x2a5d86, { metalness: .7, roughness: .1, emissive: 0x184a70 }),
 };
 const tf = (g, x, y, z, rx = 0, ry = 0, rz = 0) => { g = g.index ? g.toNonIndexed() : g; g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1))); return g; };
-class Kit {
+export class Kit {
   constructor() { this.p = {}; }
   put(m, g, ...t) { (this.p[m] ??= []).push(tf(g, ...t)); return this; }
   box(m, w, h, d, ...t) { return this.put(m, new THREE.BoxGeometry(w, h, d), ...t); }
@@ -27,7 +27,7 @@ class Kit {
   }
 }
 const H = Math.PI / 2;
-const sub = (g, name, kit, x, y, z) => { const o = kit.out(); o.name = name; o.position.set(x, y, z); g.add(o); return o; };
+export const sub = (g, name, kit, x, y, z) => { const o = kit.out(); o.name = name; o.position.set(x, y, z); g.add(o); return o; };
 const tunnel = (k, r, len, y, z = 0) => { // módulo cilíndrico tumbado con anillos y ventanas
   k.cyl('hull', r, r, len, 12, 0, y, z, 0, 0, H);
   for (const s of [-1, 1]) { k.cyl('grey', r * .7, r, .28, 12, s * (len / 2 + .14), y, z, 0, 0, -s * H); k.tor('red', r, .05, s * len * .32, y, z, 0, H); }

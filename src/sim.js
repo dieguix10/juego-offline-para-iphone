@@ -1,4 +1,6 @@
 import { GRID, JOBS, NAMES, TYPES, TECHS, SITES, MISSIONS } from './data.js';
+import { STORY } from './story.js';
+import { newHero } from './hero.js';
 
 export const DIFF = {
   facil: { name: 'Tranquila', use: .8, dmg: .6, first: 90, metal: 110 },
@@ -17,7 +19,7 @@ export const R = Math.random;
 
 export class Sim {
   constructor(state) { this.s = state; this.fx = []; this.recalc(); }
-  static create(diff = 'normal') {
+  static create(diff = 'normal', story = false) {
     const s = {
       v: 1, diff, t: 7, nid: 1, res: { oxygen: 45, water: 45, food: 36, metal: DIFF[diff].metal, parts: 8, sci: 0 },
       energy: 40, buildings: [], people: [], deposits: [], techs: [], mission: 0, log: [], sites: [], exps: [],
@@ -38,10 +40,15 @@ export class Sim {
     const sim = new Sim(s);
     sim.add('lander', c - 1, c - 1, true);
     ['ing', 'geo', 'bot', 'exp', 'geo', 'cie'].slice(0, diff === 'dura' ? 5 : 6).forEach(j => sim.person(j));
+    if (story) {
+      s.people.length = 0; const p = sim.person('exp'); p.name = 'Tú'; p.hero = true; s.hero = newHero(p.id);
+      Object.assign(s.res, { oxygen: 32, water: 14, food: 22, metal: 0, parts: 4 }); s.energy = 0; s.buildings[0].hp = 30; s.nextPod = s.nextEvent = 9999; s.next.at += 50;
+    }
     while (s.sites.length < 3) sim.newSite();
     sim.recalc();
     return sim;
   }
+  get goals() { return this.s.hero ? STORY : MISSIONS; }
   get hour() { return this.s.t % 24; }
   get sol() { return Math.floor(this.s.t / 24) + 1; }
   get sun() { return Math.max(0, Math.sin((this.hour - 6) / 12 * Math.PI)); }
@@ -64,7 +71,7 @@ export class Sim {
   B(id) { return this.s.buildings.find(b => b.id === id); }
   count(t, done = true) { return this.s.buildings.filter(b => b.type === t && (!done || b.prog >= 1)).length; }
   crew(b) { return this.s.people.filter(p => p.b === b.id); }
-  idle() { return this.s.people.filter(p => !p.b && !p.away && p.hp > 25); }
+  idle() { return this.s.people.filter(p => !p.b && !p.away && !p.hero && p.hp > 25); }
   deposit(x, z) { return this.s.deposits.find(d => d.x === x && d.z === z); }
   canPlace(type, x, z) {
     const T = TYPES[type], n = T.size;
@@ -112,7 +119,7 @@ export class Sim {
     return { ...S, hours: S.h * (this.has('rover2') ? .7 : 1) * (ex ? .8 : 1), risk: S.risk * (this.has('rover2') ? .5 : 1) * (ex ? .55 : 1) * (team.length > 1 ? .75 : 1) };
   }
   send(site, ids) {
-    const team = this.s.people.filter(p => ids.includes(p.id) && !p.away);
+    const team = this.s.people.filter(p => ids.includes(p.id) && !p.away && !p.hero);
     if (!team.length || this.rovers() < 1) return false;
     const I = this.siteInfo(site, team), id = this.id();
     team.forEach(p => { p.b = 0; p.away = id; });
@@ -124,7 +131,7 @@ export class Sim {
   hurt(p, d, why) { p.hp -= d; if (p.hp <= 0) this.kill(p, why); }
   kill(p, why) {
     const i = this.s.people.indexOf(p); if (i < 0) return;
-    this.s.people.splice(i, 1); this.s.stats.dead++; this.s.grief = 30; this.log(`${p.name} ha muerto: ${why}`, 'bad'); this.fx.push({ k: 'death' });
+    this.s.people.splice(i, 1); this.s.stats.dead++; if (p.hero && this.s.people.length) { const q = this.s.people.find(x => !x.away) || this.s.people[0]; q.hero = true; q.b = q.away = 0; this.s.hero.pid = q.id; this.log(`Ahora llevas a ${q.name}`, 'info'); } this.s.grief = 30; this.log(`${p.name} ha muerto: ${why}`, 'bad'); this.fx.push({ k: 'death' });
   }
   dmgMul() { return DIFF[this.s.diff].dmg * (this.has('escudo') ? .4 : 1); }
 
@@ -193,16 +200,17 @@ export class Sim {
         if (site.type === 'ship') { s.over = 'win'; this.fx.push({ k: 'win' }); }
       }
     }
-    const hurtB = s.buildings.filter(b => b.prog >= 1 && b.hp < 100).sort((a, b) => a.hp - b.hp)[0];
-    if (hurtB && s.res.metal > 0) { const h = Math.min(100 - hurtB.hp, dt * 4 * speed); hurtB.hp += h; s.res.metal = Math.max(0, s.res.metal - h * .08); }
+    const hurtB = s.buildings.filter(b => b.prog >= 1 && b.hp < 100).sort((a, b) => this.urge(a) - this.urge(b))[0];
+    if (hurtB && s.res.metal > 0 && (!s.hero || s.hero.f.lander)) { const h = Math.min(100 - hurtB.hp, dt * (s.hero ? 8 : 4) * speed); hurtB.hp += h; s.res.metal = Math.max(0, s.res.metal - h * .08); }
     // --- límites y ritmo
     for (const k in s.res) if (k !== 'sci' && s.res[k] > this.cap) s.res[k] = Math.max(this.cap, Math.min(before[k], s.res[k]));
     for (const k in s.res) s.rate[k] = (s.rate[k] || 0) * .9 + (s.res[k] - before[k]) / day * .1;
     this.weather(dt); this.meteors(); this.expeditions(); this.events();
-    const M = MISSIONS[s.mission];
+    const M = this.goals[s.mission];
     if (M && M.g(s) >= M.n) { this.give(M.r); s.mission++; this.fx.push({ k: 'mission', m: M }); }
     if (!s.people.length) { s.over = 'lose'; this.fx.push({ k: 'lose' }); }
   }
+  urge(b) { return b.hp + (b.hp < 60 && TYPES[b.type].prio === 0 ? -60 : 0); }
   countOn(t) { return this.s.buildings.filter(b => b.type === t && this.working(b) && b.pw > .5).length; }
   weather(dt) {
     const s = this.s, lead = this.countOn('antenna') ? 12 : 4;
