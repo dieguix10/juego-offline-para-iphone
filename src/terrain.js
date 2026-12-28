@@ -9,16 +9,24 @@ export const POIS = { // d: mazmorra a la que lleva
   faro: { x: -72, z: -82, n: 'El Faro', d: 'faro' }, roja: { x: 28, z: -92, n: 'Gruta roja', d: 'roja' }, bunker: { x: -100, z: 2, n: 'Búnker 7', d: 'bunker' },
 };
 const PL = Object.values(POIS);
+// Cráteres repartidos lejos de la base y de los lugares importantes: [x, z, radio]
+const CR = [[52, 26, 12], [-44, -38, 10], [8, 62, 13], [-24, 84, 11], [62, -58, 14], [-86, -34, 12], [98, 18, 13], [-60, 78, 9], [38, 98, 10], [-28, -66, 9], [104, -84, 14], [-108, 62, 13], [84, -8, 7], [-46, 4, 6]];
 export function height(x, z) {
   const d = Math.pow(x ** 4 + z ** 4, .25), r = clamp((d - 31) / 34, 0, 1), rim = Math.sin(clamp((d - 31) / 30, 0, 1) * Math.PI);
   let h = r * r * 13 * noise(x * .035 + 9, z * .035) + rim * 5 * noise(x * .09, z * .09 + 4) + r * 3 * noise(x * .22, z * .22) - (d > 95 ? (d - 95) * .02 : 0);
+  for (const [a, b, r] of CR) { const q = Math.hypot(x - a, z - b) / r; if (q < 1.7) h += q < 1 ? (q * q * 1.35 - 1) * r * .2 : (1 - (q - 1) / .7) ** 2 * r * .07; }
   for (const p of PL) { const q = Math.hypot(x - p.x, z - p.z); if (q < 20) { const k = clamp((q - 8) / 12, 0, 1); h = lerp(3, h, k * k * (3 - 2 * k)); } }
   return h;
+}
+// Lo que se ve a lo lejos, fuera de la zona jugable: sierras y mesetas
+export function vista(x, z) {
+  const d = Math.hypot(x, z), h = height(x, z); if (d < 132) return h; const k = clamp((d - 132) / 130, 0, 1), r = (a, b, s) => 1 - Math.abs(2 * noise(a * s + 31, b * s + 7) - 1);
+  return h + k * k * (3 - 2 * k) * (Math.pow(r(x, z, .012), 2) * 62 + r(x, z, .034) * 15 + noise(x * .1, z * .1) * 5 - 12);
 }
 let seed = 4242; const rng = () => (seed = seed * 16807 % 2147483647) / 2147483647;
 export const ROCKS = [];
 while (ROCKS.length < 420) {
   const x = rng() * 260 - 130, z = rng() * 260 - 130, d = Math.max(Math.abs(x), Math.abs(z)); if (d < 28.5 || PL.some(p => Math.hypot(p.x - x, p.z - z) < 11)) continue;
-  const s = Math.pow(rng(), 3) * (d > 40 ? 4.5 : 1.8) + .25; ROCKS.push({ x, z, s, r: [rng() * 6, rng() * 6, rng() * 6], q: [.5 + rng() * .5, .7 + rng() * .4], c: rng() });
+  const s = Math.pow(rng(), 3) * (d > 40 ? 4.5 : 1.8) + .25, far = x < -24 && x > -80 && z > 2 && z < 48; ROCKS.push({ x, z, s: far ? Math.min(s, 1.4) : s, r: [rng() * 6, rng() * 6, rng() * 6], q: [.5 + rng() * .5, .7 + rng() * .4], c: rng() });
 }
 export const w2 = (g, n = 1) => (g - GRID / 2) * 2 + n;

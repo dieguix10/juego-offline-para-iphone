@@ -1,1 +1,1 @@
-{"name":"colonia-ares","private":true,"type":"module","scripts":{"build":"node build.mjs"},"dependencies":{"three":"0.188.0"},"devDependencies":{"esbuild":"*","@fontsource/saira-semi-condensed":"*"}}
+{"name":"colonia-ares","private":true,"type":"module","scripts":{"build":"node build.mjs"},"dependencies":{"three":"0.188.0"},"devDependencies":{"@fontsource/barlow":"^6.0.1","@fontsource/barlow-semi-condensed":"^6.0.1","@fontsource/michroma":"^6.0.1","esbuild":"*"}}

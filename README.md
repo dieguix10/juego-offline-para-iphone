@@ -5,6 +5,7 @@ Juego 3D de supervivencia en Marte para jugar sin conexión (PWA). `npm i && npm
 
 - `src/sim.js`: reglas del juego, sin gráficos. `src/data.js`: edificios, tecnologías, objetivos y equilibrio.
 - `src/hero.js`: aventura en persona (movimiento, combate, mazmorras, mejoras). `src/story.js`: capítulos y diálogos. `src/terrain.js`: terreno y lugares.
+- `src/materials.js`: texturas y materiales generados por código. `src/post.js`: resplandor, color y viñeta. `src/portraits.js` y `src/maps.js`: fotos de edificios, retratos y mapas.
 - `src/advview.js`, `src/view.js` y `src/models.js`: mundo 3D (three.js). `src/main.js`: interfaz. `src/sw.js`: copia sin conexión.
 
 ## Publicación

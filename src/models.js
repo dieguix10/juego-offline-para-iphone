@@ -1,123 +1,160 @@
+// Modelos hechos por código. Casi todo usa un único material, así cada edificio se dibuja de una vez.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: .75, metalness: .05, flatShading: true, ...o });
-export const M = {
-  hull: std(0xeee7e0), grey: std(0x9a9292), dark: std(0x3b3337), red: std(0xd0472a), blue: std(0x2f7fc4),
-  panel: std(0x173a78, { roughness: .25, metalness: .5, emissive: 0x0a1c44 }), metal: std(0xb9b4b2, { metalness: .6, roughness: .35 }),
-  glass: std(0xa9dcec, { transparent: true, opacity: .28, roughness: .05, metalness: .1, depthWrite: false, flatShading: false }),
-  win: std(0x33404a, { emissive: 0xffc98a, emissiveIntensity: .2, roughness: .3 }),
-  cyan: std(0x2b8fb0, { emissive: 0x36c8f0, emissiveIntensity: 1.2 }), leaf: std(0x4f9a43), leaf2: std(0x7fbf4a), soil: std(0x4b2e24),
-  ice: std(0xbfe6f5, { roughness: .15, emissive: 0x3a86a8, emissiveIntensity: .3 }), ore: std(0x4a3d49, { metalness: .55, roughness: .35 }), copper: std(0xd58a52, { metalness: .5, roughness: .4 }),
-  pad: std(0x7a5448), visor: std(0x2a5d86, { metalness: .7, roughness: .1, emissive: 0x184a70 }),
-};
-const tf = (g, x, y, z, rx = 0, ry = 0, rz = 0) => { g = g.index ? g.toNonIndexed() : g; g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1))); return g; };
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { U, M, DEC } from './materials.js';
+const H = Math.PI / 2, PI = Math.PI, col = {}, v3 = a => new THREE.Vector3(...a);
+const tf = (g, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { g = g.index ? g.toNonIndexed() : g; for (const k in g.attributes) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1))); return g; };
 export class Kit {
   constructor() { this.p = {}; }
-  put(m, g, ...t) { (this.p[m] ??= []).push(tf(g, ...t)); return this; }
-  box(m, w, h, d, ...t) { return this.put(m, new THREE.BoxGeometry(w, h, d), ...t); }
+  put(m, g, ...t) {
+    g = tf(g, ...t); const u = U[m]; if (u) { const n = g.attributes.position.count, c = col[m] ??= new THREE.Color(u[0]), a = new Float32Array(n * 3), f = new Float32Array(n * 4); for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; f[i * 4] = u[1]; f[i * 4 + 1] = u[2]; f[i * 4 + 2] = u[3]; f[i * 4 + 3] = u[4] || 0; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.setAttribute('fx', new THREE.BufferAttribute(f, 4)); m = 'uber'; }
+    (this.p[m] ??= []).push(g); return this;
+  }
+  box(m, w, h, d, ...t) { const s = Math.min(w, h, d); return this.put(m, s < .1 ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, 1, Math.min(.07, s * .2)), ...t); }
   cyl(m, a, b, h, n, ...t) { return this.put(m, new THREE.CylinderGeometry(a, b, h, n), ...t); }
-  ball(m, r, ...t) { return this.put(m, new THREE.SphereGeometry(r, 14, 10), ...t); }
-  half(m, r, ...t) { return this.put(m, new THREE.SphereGeometry(r, 18, 9, 0, Math.PI * 2, 0, Math.PI / 2), ...t); }
+  ball(m, r, ...t) { return this.put(m, new THREE.SphereGeometry(r, r < .15 ? 10 : 20, r < .15 ? 7 : 14), ...t); }
+  half(m, r, ...t) { return this.put(m, new THREE.SphereGeometry(r, 24, 10, 0, PI * 2, 0, H), ...t); }
   ico(m, r, ...t) { return this.put(m, new THREE.IcosahedronGeometry(r, 0), ...t); }
-  tor(m, r, w, ...t) { return this.put(m, new THREE.TorusGeometry(r, w, 6, 20), ...t); }
+  tor(m, r, w, ...t) { return this.put(m, new THREE.TorusGeometry(r, w, 8, 28), ...t); }
+  arc(m, r, w, a, ...t) { return this.put(m, new THREE.TorusGeometry(r, w, 6, 18, a), ...t); }
+  cap(m, r, l, ...t) { return this.put(m, new THREE.CapsuleGeometry(r, l, 3, 9), ...t); }
+  cone(m, r, h, n, ...t) { return this.put(m, new THREE.ConeGeometry(r, h, n), ...t); }
+  lathe(m, pts, n, ...t) { return this.put(m, new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), n), ...t); }
+  pipe(m, r, ...pts) { return this.put(m, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(v3), false, 'catmullrom', .15), pts.length * 5, r, 7)); }
+  bar(m, r, a, b, n = 6) { const A = v3(a), B = v3(b), d = B.clone().sub(A), g = new THREE.CylinderGeometry(r, r, d.length(), n); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); const c = A.add(B).multiplyScalar(.5); return this.put(m, g, c.x, c.y, c.z); }
+  uv(g, k) { const [x, y, w, h] = DEC[k], a = g.attributes.uv; for (let i = 0; i < a.count; i++) a.setXY(i, (x + 2 + a.getX(i) * (w - 4)) / 1024, 1 - (y + 2 + (1 - a.getY(i)) * (h - 4)) / 512); return g; }
+  dec(k, w, h, ...t) { return this.put('decal', this.uv(new THREE.PlaneGeometry(w, h), k), ...t); }
+  band(k, ra, rb, h, th, len, ...t) { return this.put('decal', this.uv(new THREE.CylinderGeometry(ra + .012, rb + .012, h, 20, 1, true, th - len / 2, len), k), ...t); }
   out() {
     const g = new THREE.Group();
-    for (const k in this.p) { const m = new THREE.Mesh(mergeGeometries(this.p[k]), M[k]); m.castShadow = k !== 'glass'; m.receiveShadow = true; if (k === 'glass') m.renderOrder = 2; g.add(m); }
+    for (const k in this.p) { const m = new THREE.Mesh(mergeGeometries(this.p[k]), M[k]); m.castShadow = k !== 'glass' && k !== 'decal'; m.receiveShadow = k !== 'glass'; if (k === 'glass') m.renderOrder = 3; if (k === 'decal') m.renderOrder = 1; g.add(m); }
     return g;
   }
 }
-const H = Math.PI / 2;
 export const sub = (g, name, kit, x, y, z) => { const o = kit.out(); o.name = name; o.position.set(x, y, z); g.add(o); return o; };
-const tunnel = (k, r, len, y, z = 0) => { // módulo cilíndrico tumbado con anillos y ventanas
-  k.cyl('hull', r, r, len, 12, 0, y, z, 0, 0, H);
-  for (const s of [-1, 1]) { k.cyl('grey', r * .7, r, .28, 12, s * (len / 2 + .14), y, z, 0, 0, -s * H); k.tor('red', r, .05, s * len * .32, y, z, 0, H); }
-};
+const cache = {}; export const cached = (k, f) => (cache[k] ??= f()).clone(); // comparte geometría entre copias iguales
+const ring = (n, f) => { for (let i = 0; i < n; i++) f(i / n * PI * 2, i); };
+const bolts = (k, n, r, y, x = 0, z = 0) => ring(n, a => k.cyl('metal', .03, .03, .05, 6, x + Math.cos(a) * r, y, z + Math.sin(a) * r));
+const door = (k, x, y, z, ry = 0, w = .6, h = .9) => { const c = Math.cos(ry), s = Math.sin(ry), at = (a, b, d) => [x + a * c + d * s, y + b, z - a * s + d * c, 0, ry, 0]; return k.box('grey', w + .16, h + .14, .12, ...at(0, h / 2, 0)).box('dark', w, h, .1, ...at(0, h / 2, .03)).box('red', w - .1, h * .4, .05, ...at(0, h * .3, .075)).box('win', w - .2, h * .22, .05, ...at(0, h * .72, .075)).box('amber', .06, .06, .05, ...at(w / 2 + .15, h * .6, .06)); };
+const lattice = (k, m, x, z, w, y0, y1, n, top = 1) => { const P = (i, y) => { const f = 1 + (top - 1) * (y - y0) / (y1 - y0); return [x + (i & 1 ? .5 : -.5) * w * f, y, z + (i & 2 ? .5 : -.5) * w * f]; }; for (let i = 0; i < 4; i++) k.bar(m, .04, P(i, y0), P(i, y1)); for (let j = 0; j < n; j++) { const a = y0 + (y1 - y0) * j / n, b = y0 + (y1 - y0) * (j + 1) / n; for (const [p, q] of [[0, 1], [1, 3], [3, 2], [2, 0]]) k.bar('metal', .02, P(p, a), P(q, b), 4).bar(m, .025, P(p, b), P(q, b), 4); } return k; };
+const plant = (k, x, y, z, h) => k.cyl('soil', .03, .06, h * .6, 6, x, y + h * .3, z).ico('leaf3', h * .32, x, y + h * .62, z, .3, h * 9).ico('leaf', h * .3, x + h * .12, y + h * .82, z - h * .06, 1, 2).ico('leaf2', h * .2, x - h * .12, y + h * .98, z + h * .08, 2, 1);
+
 export const BUILD = {
   lander() {
     const k = new Kit();
-    k.cyl('hull', .75, 1.35, 1.5, 8, 0, 1.65, 0).cyl('grey', 1.4, 1.15, .4, 8, 0, .75, 0).cyl('dark', .3, .55, .5, 8, 0, .35, 0).cyl('red', .78, .82, .2, 8, 0, 2.42, 0).half('hull', .72, 0, 2.5, 0).cyl('metal', .03, .03, 1, 4, .2, 3.5, 0).ball('cyan', .08, .2, 4, 0);
-    for (let i = 0; i < 4; i++) { const a = i * H + H / 2, c = Math.cos(a), s = Math.sin(a); k.box('grey', .13, 1.3, .13, c * 1.45, .6, s * 1.45, s * .5, 0, -c * .5).cyl('dark', .32, .36, .1, 8, c * 1.65, .06, s * 1.65); }
-    for (let i = 0; i < 8; i++) { const a = i * H / 2 + H / 4; k.box('win', .08, .3, .38, Math.cos(a) * 1.02, 1.75, Math.sin(a) * 1.02, 0, -a, .4); }
-    k.box('grey', .7, .06, 1.3, 0, .38, 1.6, .55); return k.out();
+    k.lathe('dark', [[.4, .62], [1.1, .66], [1.5, .9], [1.5, .98]], 28).lathe('hull', [[1.5, .98], [1.52, 1.06], [1.46, 1.16], [.96, 2.3], [.92, 2.34]], 28).lathe('grey', [[.92, 2.34], [.95, 2.38], [.95, 2.5], [.9, 2.54]], 28).lathe('hull', [[.9, 2.54], [.84, 2.76], [.66, 3], [.4, 3.14], [.36, 3.15]], 28).cyl('red', .36, .4, .14, 16, 0, 3.2, 0).cyl('metal', .3, .3, .1, 16, 0, 3.3, 0);
+    k.tor('red', 1.49, .035, 0, 1.08, 0, H).lathe('copper', [[.5, .62], [.42, .5], [.3, .42], [.42, .2], [.5, .14]], 20); ring(4, a => k.cyl('copper', .1, .17, .24, 12, Math.cos(a) * .82, .54, Math.sin(a) * .82));
+    for (let i = 0; i < 4; i++) { const a = i * H + H / 2, c = Math.cos(a), s = Math.sin(a), P = (r, y) => [c * r, y, s * r]; k.bar('hull', .075, P(1.3, 1.25), P(1.72, .3), 10).bar('metal', .045, P(1.6, .55), P(1.82, .1), 8).bar('grey', .04, P(1, .72), P(1.72, .32)).cyl('dark', .2, .3, .08, 16, c * 1.84, .07, s * 1.84).cyl('red', .1, .1, .06, 10, c * 1.84, .13, s * 1.84); k.box('hull', .22, .3, .34, c * 1.4, 1.36, s * 1.4, 0, -a, -.3); }
+    for (const a of [H, 0, PI, -H]) if (a !== H) { const c = Math.cos(a), s = Math.sin(a); k.box('dark', .14, .46, .66, c * 1.2, 1.78, s * 1.2, 0, -a, .41).box('win', .1, .32, .5, c * 1.235, 1.79, s * 1.235, 0, -a, .41); }
+    ring(8, (a, i) => { if (i & 1) k.box('grey', .1, .5, .26, Math.cos(a) * 1.16, 1.86, Math.sin(a) * 1.16, 0, -a, .41); });
+    k.box('grey', .86, 1.06, .3, 0, 1.44, 1.22).box('dark', .62, .86, .2, 0, 1.42, 1.32).box('lamp', .5, .05, .06, 0, 1.98, 1.36).box('grey', .72, .06, 1.3, 0, .5, 1.92, .68); for (let i = 0; i < 6; i++) k.box('metal', .6, .035, .06, 0, .84 - i * .137, 1.55 + i * .17); for (const s of [-1, 1]) k.bar('red', .025, [s * .36, 1.36, 1.4], [s * .36, .5, 2.42]).bar('red', .02, [s * .36, .9, 1.46], [s * .36, 1.36, 1.4]).bar('red', .02, [s * .36, .12, 2.42], [s * .36, .5, 2.42]);
+    k.band('ares', 1.4, 1.5, .26, .62, .74, 0, 1.18, 0).band('n04', 1.4, 1.5, .24, -.62, .34, 0, 1.18, 0).pipe('metal', .03, [-.5, 3.02, 0], [-.7, 3.3, 0], [-.62, 3.7, 0]).put('hull', new THREE.SphereGeometry(.26, 16, 6, 0, 6.3, 0, 1), -.62, 3.62, 0, .5, 0, .9).cyl('metal', .015, .025, 1.1, 6, .22, 3.8, -.1).ball('eye', .05, .22, 4.36, -.1).box('blue', .5, .03, .34, .35, 2.98, .42, .5, .4); return k.out();
   },
   solar() {
-    const k = new Kit().cyl('grey', .07, .12, 1, 6, 0, .5, 0).cyl('dark', .32, .38, .1, 8, 0, .05, 0); const g = k.out(); const p = new Kit();
-    for (const s of [-1, 1]) { p.box('panel', .82, .05, 1.5, s * .45, .05, 0); for (let i = -1; i < 2; i++) p.box('metal', .82, .02, .03, s * .45, .085, i * .5); p.box('metal', .03, .02, 1.5, s * .45, .085, 0); }
-    p.box('hull', .08, .09, 1.55, 0, .04, 0); sub(g, 'sunhead', p, 0, 1, 0); return g;
+    const k = new Kit().cyl('grey', .06, .1, .95, 10, 0, .5, 0).cyl('dark', .3, .36, .1, 16, 0, .06, 0).box('hull', .3, .26, .2, .34, .2, .3).box('amber', .06, .06, .03, .34, .24, .41).pipe('dark', .025, [.34, .1, .3], [.2, .06, .12], [.05, .2, .05]); bolts(k, 6, .27, .12); const g = k.out(), p = new Kit();
+    for (const s of [-1, 1]) { p.put('panel', new THREE.BoxGeometry(.84, .03, 1.62), s * .47, .06, 0).box('metal', .88, .05, .035, s * .47, .05, .82).box('metal', .88, .05, .035, s * .47, .05, -.82).box('metal', .035, .05, 1.66, s * .9, .05, 0).box('metal', .03, .05, 1.66, s * .05, .05, 0); for (const z of [-.45, .45]) p.box('grey', .9, .05, .05, s * .45, 0, z); }
+    p.cyl('hull', .08, .08, 1, 12, 0, 0, 0, H); sub(g, 'sunhead', p, 0, 1, 0); return g;
   },
   battery() {
-    const k = new Kit().box('dark', 1.6, .14, 1.4, 0, .07, 0);
-    for (let i = -1; i < 2; i++) k.box('hull', .42, .95, 1.1, i * .5, .6, 0).box('cyan', .22, .5, .03, i * .5, .65, .57).box('red', .43, .08, 1.11, i * .5, 1.02, 0); return k.out();
+    const k = new Kit().box('dark', 1.66, .14, 1.4, 0, .07, 0);
+    for (let i = -1; i < 2; i++) { const x = i * .52; k.box('hull', .45, 1, 1.02, x, .64, 0).box('dark', .3, .74, .06, x, .66, .5).box('cyan', .1, .58, .04, x, .66, .53).box('red', .46, .07, 1.04, x, 1.12, 0).box('grey', .3, .05, .7, x, 1.17, 0); for (let j = 0; j < 5; j++) k.box('dark', .46, .03, .12, x, .32 + j * .14, -.5); k.cyl('copper', .05, .05, .1, 10, x, 1.24, -.2); }
+    k.pipe('dark', .03, [-.52, 1.28, -.2], [-.26, 1.36, -.2], [0, 1.28, -.2], [.26, 1.36, -.2], [.52, 1.28, -.2]).dec('warn', .22, .22, .74 - .22, .32, .515); return k.out();
   },
   reactor() {
-    const k = new Kit().cyl('dark', 1.75, 1.85, .2, 12, 0, .1, 0).cyl('hull', .95, 1.35, 1.6, 12, 0, 1, 0).half('hull', .95, 0, 1.8, 0).tor('red', 1.15, .07, 0, 1.1, 0, H).tor('cyan', 1.27, .06, 0, .6, 0, H);
-    for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; k.box('grey', .7, 1.3, .1, Math.cos(a) * 1.5, .8, Math.sin(a) * 1.5, 0, -a); } const g = k.out();
-    sub(g, 'spin', new Kit().tor('cyan', .5, .05, 0, 0, 0, H).box('metal', 1, .05, .05, 0, 0, 0), 0, 2.95, 0); return g;
+    const k = new Kit().cyl('dark', 1.78, 1.86, .18, 28, 0, .09, 0).lathe('hull', [[1.34, .18], [1.3, .3], [1.02, .95], [.88, 1.5], [.86, 1.85], [.95, 2.16], [.98, 2.18], [.9, 2.2], [.8, 1.95]], 32).cyl('dark', .82, .82, .06, 24, 0, 1.95, 0).tor('red', 1.02, .05, 0, .95, 0, H).tor('glow', 1.24, .045, 0, .46, 0, H).tor('metal', .93, .035, 0, 2.18, 0, H);
+    ring(6, a => { const c = Math.cos(a), s = Math.sin(a); k.box('grey', .62, 1.05, .09, c * 1.42, .7, s * 1.42, 0, -a).box('metal', .5, .06, .14, c * 1.45, 1.2, s * 1.45, 0, -a).box('dark', .4, .7, .11, c * 1.48, .7, s * 1.48, 0, -a); }); ring(3, a => k.pipe('copper', .06, [Math.cos(a + .5) * .95, 1.4, Math.sin(a + .5) * .95], [Math.cos(a + .5) * 1.5, 1.2, Math.sin(a + .5) * 1.5], [Math.cos(a + .5) * 1.6, .2, Math.sin(a + .5) * 1.6]));
+    k.box('hull', .5, .7, .4, 0, .5, 1.6).box('win', .34, .2, .04, 0, .66, 1.81).dec('warn', .3, .3, 0, .36, 1.812).band('haz', 1.8, 1.84, .1, 0, 1.4, 0, .1, 0); const g = k.out();
+    sub(g, 'spin', new Kit().tor('glow', .52, .045, 0, 0, 0, H).tor('glow', .3, .03, 0, .1, 0, H).box('metal', 1.05, .06, .07, 0, 0, 0).box('metal', .07, .06, 1.05, 0, 0, 0).ball('glow', .15, 0, .05, 0), 0, 2.1, 0); return g;
   },
   habitat() {
-    const k = new Kit(); tunnel(k, .85, 2.7, 1); k.box('grey', 3, .25, .5, 0, .15, -.5).box('grey', 3, .25, .5, 0, .15, .5);
-    for (let i = -1; i < 2; i++) k.box('win', .5, .32, .06, i * .8, 1.15, .82); k.cyl('hull', .42, .42, 1, 10, .1, .7, 1.1, H).box('dark', .5, .75, .06, .1, .6, 1.62).cyl('metal', .03, .03, .9, 4, -.9, 2.2, 0).box('blue', .5, .06, .7, .7, 1.86, 0); return k.out();
+    const k = new Kit(), R = .88; k.cyl('hull', R, R, 2.3, 28, 0, 1.04, -.15, 0, 0, H); for (const s of [-1, 1]) k.put('hull', new THREE.SphereGeometry(R, 24, 10, 0, PI * 2, 0, H), s * 1.15, 1.04, -.15, 0, 0, -s * H).tor('red', R + .01, .04, s * 1.13, 1.04, -.15, 0, H).cyl('grey', .34, .34, .2, 20, s * 1.98, 1.04, -.15, 0, 0, H).cyl('win', .22, .22, .03, 20, s * 2.09 * .995, 1.04, -.15, 0, 0, H).tor('grey', R + .015, .055, s * .42, 1.04, -.15, 0, H);
+    for (const s of [-1, 1]) for (const z of [-.75, .45]) k.box('dark', .5, .5, .16, s * .8, .26, z).box('grey', .6, .08, .3, s * .8, .06, z);
+    for (const x of [-.85, 0, .85]) if (x) k.box('grey', .46, .34, .1, x, 1.24, .68, -.25).box('win', .34, .22, .08, x, 1.245, .71, -.25);
+    k.box('hull', .86, 1.06, .9, 0, .62, .98).box('grey', .92, .1, .96, 0, 1.17, .98); door(k, 0, .14, 1.44); k.box('metal', .7, .06, .34, 0, .07, 1.66).box('lamp', .4, .04, .05, 0, 1.12, 1.46);
+    k.put('panel', new THREE.BoxGeometry(.95, .03, .7), -.62, 2.02, -.25, 0, 0, .06).box('grey', .1, .16, .1, -.62, 1.94, -.25).cyl('hull', .2, .2, .16, 16, .45, 1.95, -.2).cyl('dark', .15, .15, .05, 16, .45, 2.05, -.2).cyl('metal', .012, .02, .9, 6, .95, 2.2, -.4).ball('eye', .035, .95, 2.66, -.4); for (const x of [-.45, .45]) k.cap('red', .16, .5, x, .5, -1.12, 0, 0, H); k.pipe('metal', .03, [-.8, .5, -1.1], [-1, .8, -1.05], [-.9, 1.4, -.98]).band('hab', R, R, .5, .85, .5, -.02, 1.04, -.15, 0, 0, H); return k.out();
   },
   oxy() {
-    const k = new Kit().cyl('dark', .85, .9, .14, 10, 0, .07, 0).ball('hull', .52, -.3, .85, -.2).ball('hull', .42, .45, .65, .35).tor('blue', .53, .05, -.3, .85, -.2, H).tor('blue', .43, .05, .45, .65, .35, H).cyl('metal', .07, .07, 1.7, 6, .45, .9, -.45).cyl('grey', .14, .1, .2, 6, .45, 1.8, -.45).box('win', .3, .3, .1, -.45, .35, .5).cyl('metal', .05, .05, .8, 6, .1, .4, .1, 0, 0, H); return k.out();
+    const k = new Kit().cyl('dark', .9, .95, .12, 24, 0, .06, 0).ball('hull', .5, -.34, .82, -.22).ball('hull', .4, .46, .66, .38).tor('blue', .505, .035, -.34, .82, -.22, H).tor('blue', .405, .035, .46, .66, .38, H).tor('grey', .505, .025, -.34, .82, -.22, 0, .6);
+    for (const [x, z, r, y] of [[-.34, -.22, .5, .82], [.46, .38, .4, .66]]) ring(3, a => k.bar('metal', .035, [x + Math.cos(a) * r * .75, y - r * .5, z + Math.sin(a) * r * .75], [x + Math.cos(a) * r, .1, z + Math.sin(a) * r]));
+    k.cyl('metal', .1, .12, 1.7, 14, .42, .95, -.48).tor('grey', .12, .03, .42, 1.3, -.48, H).cyl('dark', .17, .11, .16, 14, .42, 1.84, -.48).box('hull', .42, .46, .3, -.42, .34, .55).box('win', .26, .14, .04, -.42, .44, .71).box('amber', .05, .05, .04, -.52, .24, .71).box('cyan', .05, .05, .04, -.4, .24, .71).pipe('copper', .04, [-.34, 1.32, -.22], [0, 1.5, -.35], [.42, 1.45, -.48]).pipe('metal', .04, [.46, .3, .38], [.1, .2, .5], [-.25, .3, .55]).band('o2', .5, .5, .24, .35, .75, -.34, .84, -.22); return k.out();
   },
   green() {
-    const k = new Kit().box('grey', 3.3, .3, 2.5, 0, .15, 0).box('soil', 3, .1, 2.2, 0, .33, 0);
-    for (let r = -1; r < 2; r++) for (let i = 0; i < 7; i++) k.ico((i + r) % 2 ? 'leaf' : 'leaf2', .2 + ((i * 7 + r) % 3) * .05, -1.3 + i * .43, .52, r * .65);
-    k.put('glass', new THREE.CylinderGeometry(1.2, 1.2, 3.1, 14, 1, false, 0, Math.PI), 0, .3, 0, 0, 0, H);
-    for (let i = 0; i < 4; i++) k.put('hull', new THREE.TorusGeometry(1.2, .045, 5, 14, Math.PI), -1.5 + i, .3, 0, 0, H); k.box('hull', 3.1, .07, .07, 0, 1.5, 0).box('cyan', 2.8, .05, .06, 0, 1.36, 0).box('hull', .5, .9, .7, 1.75, .6, 0); return k.out();
+    const k = new Kit().box('grey', 3.4, .3, 2.6, 0, .15, 0).box('hull', 3.44, .08, 2.64, 0, .3, 0); for (let r = -1; r < 2; r++) { k.box('dark', 2.9, .16, .46, 0, .4, r * .74).box('soil', 2.8, .05, .38, 0, .48, r * .74); for (let i = 0; i < 9; i++) { const x = -1.3 + i * .325, h = .2 + ((i * 7 + r * 3 + 9) % 5) * .035, z = r * .74 + ((i * 5) % 3 - 1) * .05; k.ico(i % 3 ? 'leaf' : 'leaf3', h * .72, x, .5 + h * .5, z, i, r + i).ico('leaf2', h * .46, x + .05, .5 + h * 1.05, z - .04, r, i * 2); if ((i + r) % 3 === 0) k.ball('fruit', .045, x + .1, .5 + h * .7, z + .12).ball('fruit', .04, x - .08, .5 + h * .9, z + .1); } }
+    k.put('glass', new THREE.CylinderGeometry(1.22, 1.22, 3.16, 24, 1, true, 0, PI), 0, .32, 0, 0, 0, H); for (let i = 0; i < 5; i++) k.arc('hull', 1.23, .035, PI, -1.56 + i * .78, .32, 0, 0, H); for (const a of [.52, 1.57, 2.62]) k.box('hull', 3.16, .04, .05, 0, .32 + Math.sin(a) * 1.23, Math.cos(a) * 1.23, 0); for (const s of [-1, 1]) k.put('glass', new THREE.CircleGeometry(1.22, 24, 0, PI), s * 1.57, .32, 0, 0, s * H);
+    for (const r of [-1, 0, 1]) k.box('lamp', 2.7, .03, .05, 0, 1.3 - Math.abs(r) * .3, r * .6).box('metal', 2.7, .03, .08, 0, 1.33 - Math.abs(r) * .3, r * .6); k.box('hull', .5, .95, .78, 1.72, .62, 0); door(k, 1.98, .16, 0, H, .46, .74); k.cyl('blue', .2, .2, .7, 16, -1.55, .5, 1.12).dec('h2o', .3, .15, -1.55, .56, 1.325); return k.out();
   },
   med() {
-    const k = new Kit().box('hull', 1.55, .95, 1.35, 0, .6, 0).box('grey', 1.65, .16, 1.45, 0, .08, 0).box('grey', 1.6, .1, 1.4, 0, 1.1, 0).box('red', .75, .08, .24, 0, 1.18, 0).box('red', .24, .08, .75, 0, 1.18, 0).box('dark', .4, .65, .05, -.4, .45, .69).box('win', .5, .28, .05, .35, .7, .69); return k.out();
+    const k = new Kit().box('grey', 1.7, .16, 1.5, 0, .08, 0).box('hull', 1.56, .98, 1.34, 0, .64, 0).box('hull', 1.3, .14, 1.1, 0, 1.18, 0).box('red', 1.58, .1, 1.36, 0, .34, 0).box('red', .66, .07, .22, 0, 1.28, 0).box('red', .22, .07, .66, 0, 1.28, 0); door(k, -.4, .14, .68, 0, .46, .78); k.box('grey', .6, .36, .06, .36, .74, .67).box('win', .5, .26, .05, .36, .74, .69).box('grey', .3, .22, .5, -.5, 1.24, -.2).cyl('dark', .1, .1, .04, 14, -.5, 1.36, -.2).cyl('metal', .012, .016, .6, 6, .6, 1.5, -.45).ball('heal', .045, .6, 1.8, -.45).dec('med', .3, .3, .786, .7, 0, 0, H).box('win', .05, .24, .5, -.78, .74, 0); return k.out();
   },
   dome() {
-    const k = new Kit().cyl('hull', 1.75, 1.85, .4, 18, 0, .2, 0).cyl('soil', 1.55, 1.55, .1, 18, 0, .42, 0).half('glass', 1.62, 0, .42, 0).tor('red', 1.68, .05, 0, .42, 0, H).cyl('ice', .4, .4, .06, 10, .6, .48, .5);
-    for (const [x, z, h] of [[-.5, -.3, 1], [.5, -.6, .75], [-.4, .7, .6], [.9, 0, .5]]) k.cyl('soil', .04, .07, h * .7, 5, x, .45 + h * .35, z).ico('leaf', h * .38, x, .5 + h * .85, z).ico('leaf2', h * .24, x + .15, .7 + h * .95, z); return k.out();
+    const k = new Kit(), R = 1.66; k.lathe('hull', [[1.9, 0], [1.88, .16], [1.8, .34], [1.7, .4], [1.6, .4]], 40).cyl('soil', 1.62, 1.62, .1, 32, 0, .36, 0).cyl('leaf3', 1.5, 1.5, .03, 24, 0, .42, 0).half('glass', R, 0, .4, 0).tor('red', 1.82, .035, 0, .33, 0, H); for (let i = 0; i < 4; i++) k.arc('hull', R + .01, .028, PI, 0, .4, 0, 0, i * PI / 4); for (const [y, r] of [[.62, 1.53], [1.18, 1.17]]) k.tor('hull', r + .01, .025, 0, .4 + y, 0, H); k.cyl('metal', .16, .2, .1, 12, 0, 2.07, 0);
+    for (const [x, z, h] of [[-.55, -.35, 1.05], [.5, -.7, .8], [-.45, .75, .65], [.95, -.05, .55], [-1.05, .2, .5]]) plant(k, x, .4, z, h); for (let i = 0; i < 14; i++) { const a = i * 2.4, r = .5 + (i % 5) * .2; k.ico(i % 2 ? 'leaf2' : 'leaf', .09, Math.cos(a) * r, .47, Math.sin(a) * r); } k.cyl('ice', .42, .42, .03, 20, .5, .44, .5).tor('grey', .42, .04, .5, .44, .5, H).box('wood', .4, .05, .13, -.1, .56, .15, 0, .5).box('lamp', .05, .05, .05, .05, .96, .25).cyl('dark', .015, .02, .5, 6, .05, .7, .25); return k.out();
   },
   ice() {
-    const k = new Kit().box('grey', 1.5, .12, 1.5, 0, .1, 0);
-    for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) k.box('red', .08, 1.9, .08, a * .42, 1, b * .42, -b * .2, 0, a * .2); k.box('hull', .5, .3, .5, 0, 1.95, 0).cyl('ice', .3, .3, .8, 10, .62, .55, .55).cyl('metal', .32, .32, .08, 10, .62, .98, .55); const g = k.out();
-    sub(g, 'drill', new Kit().cyl('metal', .09, .02, 1.6, 5, 0, 0, 0).tor('metal', .16, .04, 0, -.3, 0, H).tor('metal', .13, .04, 0, 0, 0, H).box('cyan', .3, .08, .1, 0, .6, 0), 0, .95, 0); return g;
+    const k = new Kit().box('grey', 1.6, .12, 1.6, 0, .08, 0); lattice(k, 'red', 0, 0, 1.05, .12, 2, 3, .34); k.box('hull', .52, .3, .52, 0, 2.05, 0).box('amber', .08, .06, .04, 0, 2.08, .27).cyl('hull', .27, .27, .74, 20, .62, .5, .58).cyl('ice', .2, .2, .06, 16, .62, .89, .58).tor('blue', .275, .025, .62, .62, .58, H).tor('blue', .275, .025, .62, .36, .58, H).pipe('metal', .04, [0, .2, 0], [.3, .24, .3], [.62, .24, .4]).band('h2o', .27, .27, .2, .4, 1.4, .62, .48, .58).cone('ice', .12, .3, 5, -.6, .25, .6).cone('ice', .09, .22, 5, -.45, .22, .66, .3); const g = k.out();
+    sub(g, 'drill', new Kit().cyl('metal', .07, .07, 1.3, 12, 0, .2, 0).cone('metal', .12, .4, 10, 0, -.62, 0, PI).tor('metal', .15, .03, 0, -.35, 0, H + .3).tor('metal', .14, .03, 0, -.12, 0, H + .3).tor('metal', .13, .03, 0, .11, 0, H + .3).box('cyan', .26, .06, .08, 0, .6, 0), 0, .95, 0); return g;
   },
   mine() {
-    const k = new Kit().cyl('dark', .65, .75, .25, 8, -.2, .12, 0).box('hull', .6, .7, .8, .65, .4, -.35).box('win', .05, .25, .4, .97, .5, -.35).box('copper', .5, .3, .5, .65, .2, .55).ico('ore', .22, .6, .42, .5).ico('copper', .15, .8, .4, .65);
-    for (const s of [-1, 1]) k.box('red', .1, 1.7, .1, -.2, .85, s * .55, -s * .25); const g = k.out();
-    sub(g, 'wheel', new Kit().tor('metal', .4, .07, 0, 0, 0).box('metal', .8, .06, .06, 0, 0, 0).box('metal', .06, .8, .06, 0, 0, 0), -.2, 1.65, 0); return g;
+    const k = new Kit().cyl('dark', .62, .74, .22, 20, -.2, .11, 0).cyl('basalt', .5, .5, .02, 20, -.2, .23, 0).tor('gold', .6, .035, -.2, .23, 0, H).box('hull', .56, .72, .8, .66, .42, -.4).box('win', .04, .22, .4, .95, .54, -.4).box('grey', .6, .07, .84, .66, .81, -.4).box('amber', .05, .05, .05, .94, .24, -.1);
+    for (const s of [-1, 1]) k.bar('red', .055, [-.2, 1.72, s * .1], [-.2, .15, s * .62], 8).bar('red', .05, [-.2, 1.72, s * .1], [.34, .15, s * .5], 8).bar('metal', .025, [-.2, .8, s * .4], [.12, .8, s * .3]); k.box('grey', .3, .16, .34, -.2, 1.72, 0).box('rust', .22, .06, 1, .55, .5, .5, .42).box('rust', .56, .3, .46, .55, .22, .68); for (let i = 0; i < 6; i++) k.ico(i % 2 ? 'ore' : 'copper', .1 + (i % 3) * .025, .4 + (i % 3) * .15, .42, .55 + (i >> 1) * .12, i, i); k.dec('warn', .26, .26, .66, .5, .004); const g = k.out();
+    sub(g, 'wheel', new Kit().tor('metal', .36, .045, 0, 0, 0).tor('red', .3, .025, 0, 0, 0).box('metal', .7, .045, .05, 0, 0, 0).box('metal', .045, .7, .05, 0, 0, 0).cyl('dark', .07, .07, .2, 12, 0, 0, 0, H), -.2, 1.78, 0); return g;
   },
   factory() {
-    const k = new Kit().box('hull', 2.9, 1.2, 2.2, 0, .7, .2).box('grey', 3.2, .16, 3, 0, .08, 0);
-    for (let i = 0; i < 3; i++) k.put('red', new THREE.CylinderGeometry(.5, .5, 2.2, 3), -1 + i, 1.45, .2, H, 0, 0); k.cyl('metal', .2, .26, 1.9, 8, -1, 1, -1.2).cyl('metal', .2, .26, 1.5, 8, -.4, .8, -1.2).cyl('red', .22, .22, .15, 8, -1, 1.85, -1.2);
-    for (let i = 0; i < 3; i++) k.box('win', .55, .3, .05, -.95 + i * .95, .95, 1.32); k.box('dark', .8, .6, .06, .8, .45, 1.32).box('copper', .4, .4, .4, 1.2, .3, -1.1); return k.out();
+    const k = new Kit().box('grey', 3.5, .14, 3.2, 0, .07, 0).box('hull', 2.9, 1.15, 2.1, 0, .72, .3).box('blue', 2.94, .14, 2.14, 0, .3, .3); for (let i = 0; i < 3; i++) { const x = -.97 + i * .97; k.box('red', .98, .07, 2.12, x - .02, 1.5, .3, 0, 0, .55).box('dark', .07, .54, 2.1, x + .42, 1.5, .3).box('win', .04, .32, 1.8, x + .46, 1.52, .3); }
+    for (const [x, h] of [[-1.05, 2.3], [-.5, 1.8]]) k.lathe('metal', [[.27, .14], [.2, .5], [.18, h], [.23, h + .04], [.23, h + .12], [.17, h + .12]], 20, x, 0, -1.2).tor('red', .19, .03, x, h - .15, -1.2, H); k.pipe('copper', .07, [.2, .3, -1.2], [.2, .8, -1.2], [.2, 1, -.9], [.2, 1, -.7]).pipe('copper', .07, [.45, .3, -1.2], [.45, .95, -1.2], [.45, 1.15, -.9], [.45, 1.15, -.7]).cap('hull', .28, .5, 1.05, .52, -1.12, 0, 0, H).tor('red', .285, .025, 1.05, .52, -1.12, 0, H);
+    k.box('grey', 1.02, .92, .1, .75, .6, 1.36).box('dark', .86, .78, .08, .75, .55, 1.39); for (let i = 0; i < 4; i++) k.box('grey', .84, .025, .03, .75, .28 + i * .19, 1.44); k.dec('haz', 1, .09, .75, 1.03, 1.42).box('lamp', .3, .04, .06, .75, 1.13, 1.42); for (const x of [-1.05, -.4]) k.box('grey', .5, .36, .06, x, .84, 1.36).box('win', .4, .26, .05, x, .84, 1.385); k.dec('n7', .44, .22, 1.462, .85, .6, 0, H).box('rust', .4, .3, .4, -1.2, .29, 1.58).box('copper', .3, .22, .3, -.8, .25, 1.6, 0, .4); return k.out();
   },
   store() {
-    const k = new Kit().box('grey', 1.75, .1, 1.75, 0, .05, 0); [['red', -.4, .4, -.4], ['hull', .42, .4, -.4], ['blue', -.4, .4, .45], ['hull', -.38, 1.1, -.38], ['copper', .42, .35, .45]].forEach(([m, x, y, z]) => k.box(m, .74, .66, .74, x, y, z).box('dark', .76, .06, .76, x, y, z)); return k.out();
+    const k = new Kit().box('grey', 1.8, .1, 1.8, 0, .05, 0); [['red', -.42, .42, -.42, 0], ['hull', .44, .42, -.42, 0], ['blue', -.42, .42, .46, 0], ['hull', -.4, 1.08, -.38, .06], ['rust', .44, .36, .46, .05]].forEach(([m, x, y, z, r], i) => { k.box(m, .78, .62, .8, x, y, z, 0, r); for (let j = -2; j < 3; j++) k.box(m, .05, .5, .83, x + j * .15, y, z, 0, r); for (const s of [-1, 1]) k.box('dark', .82, .06, .84, x, y + s * .29, z, 0, r); if (i > 1) k.box('metal', .03, .4, .03, x + .2, y, z + .43, 0, r); });
+    k.dec('arrow', .4, .2, -.42, .42, .885).dec('n04', .36, .18, -.4, 1.1, .04).cyl('gold', .16, .16, .3, 14, .5, .84, .4).cyl('gold', .16, .16, .3, 14, .28, .84, .62); return k.out();
   },
   lab() {
-    const k = new Kit().cyl('grey', .85, .9, .14, 8, 0, .07, 0).cyl('hull', .78, .78, .8, 8, 0, .5, 0).half('blue', .7, 0, .9, 0).box('win', 1.0, .24, 1.35, 0, .6, 0).cyl('metal', .07, .1, .8, 6, .1, 1.6, .15, .7).box('dark', .4, .5, .05, 0, .4, .74); return k.out();
+    const k = new Kit().cyl('grey', .9, .95, .14, 28, 0, .07, 0).cyl('hull', .8, .82, .74, 28, 0, .5, 0).cyl('win', .812, .812, .2, 28, 0, .62, 0); ring(10, a => k.box('hull', .06, .24, .09, Math.cos(a) * .81, .62, Math.sin(a) * .81, 0, -a)); k.tor('blue', .82, .03, 0, .86, 0, H).put('hull', new THREE.SphereGeometry(.76, 28, 12, .22, PI * 2 - .44, 0, H), 0, .86, 0, 0, -H).put('dark', new THREE.SphereGeometry(.72, 24, 10, 0, PI * 2, 0, H), 0, .86, 0); for (const s of [-1, 1]) k.arc('blue', .775, .025, H, 0, .86, 0, 0, -H + s * .22 + PI);
+    k.cyl('metal', .1, .13, .62, 16, 0, 1.4, .3, .75).cyl('visor', .1, .1, .02, 16, 0, 1.63, .51, .75); door(k, 0, .14, .82, 0, .42, .68); k.band('lab', .82, .82, .2, 1.05, .55, 0, .34, 0).box('hull', .3, .3, .3, -.75, .28, -.55).cyl('metal', .012, .015, .9, 6, -.75, .85, -.55).ball('cyan', .04, -.75, 1.32, -.55); return k.out();
   },
   rover() {
-    const k = new Kit().box('grey', 1.8, .1, 1.8, 0, .05, 0).box('hull', .1, 1.05, 1.6, -.8, .55, 0).box('hull', .1, 1.05, 1.6, .8, .55, 0).box('hull', 1.7, .95, .1, 0, .55, -.78); k.put('red', new THREE.CylinderGeometry(.86, .86, 1.65, 10, 1, false, 0, Math.PI), 0, 1, 0, 0, H, H); const g = k.out(); const r = roverModel(); r.scale.setScalar(.62); r.position.set(0, .1, .1); r.name = 'parked'; g.add(r); return g;
+    const k = new Kit().box('grey', 1.88, .08, 1.88, 0, .04, 0); for (const s of [-1, 1]) k.box('hull', .12, 1, 1.7, s * .82, .56, -.05).box('red', .14, .1, 1.72, s * .82, .34, -.05).box('amber', .06, .06, .05, s * .82, .92, .82); k.box('hull', 1.7, .96, .1, 0, .55, -.86).put('hull', new THREE.CylinderGeometry(.88, .88, 1.7, 24, 1, false, 0, PI), 0, 1.02, -.05, 0, H, H); for (let i = 0; i < 3; i++) k.arc('red', .895, .03, PI, 0, 1.02, -.75 + i * .7); k.arc('grey', .8, .09, PI, 0, 1.02, .81).box('lamp', .5, .04, .05, 0, 1.66, .86).dec('haz', 1.4, .1, 0, .09, .72, -H).cyl('metal', .012, .016, .6, 6, .5, 2, -.6).ball('eye', .035, .5, 2.3, -.6);
+    const g = k.out(), r = roverModel(); r.scale.setScalar(.6); r.position.set(0, .08, .05); r.name = 'parked'; g.add(r); return g;
   },
   antenna() {
-    const k = new Kit().cyl('dark', .6, .7, .14, 8, 0, .07, 0).cyl('hull', .12, .22, 1.7, 6, 0, .95, 0).box('hull', .5, .5, .4, .4, .35, .3).box('cyan', .2, .1, .03, .4, .42, .51); const g = k.out();
-    const d = new Kit().put('hull', new THREE.SphereGeometry(.95, 14, 6, 0, 6.29, 0, .85), 0, .55, 0, Math.PI).cyl('metal', .03, .03, .8, 4, 0, .1, 0).ball('red', .09, 0, .52, 0); M.hull.side = THREE.DoubleSide;
-    const o = sub(g, 'dish', d, 0, 1.95, 0); o.children.forEach(c => c.rotation.x = .7); return g;
+    const k = new Kit().cyl('dark', .7, .78, .12, 24, 0, .06, 0); lattice(k, 'hull', 0, 0, .56, .1, 1.72, 4, .5); k.box('grey', .34, .1, .34, 0, 1.76, 0).box('hull', .46, .5, .4, .5, .36, .38).box('win', .3, .13, .04, .5, .46, .59).box('cyan', .05, .05, .04, .4, .3, .59).pipe('dark', .025, [.4, .3, .2], [.2, .2, .1], [.06, .6, .06], [.05, 1.6, .05]); const g = k.out();
+    const o = sub(g, 'dish', new Kit(), 0, 1.86, 0), d = new Kit().put('hull', new THREE.SphereGeometry(1, 30, 9, 0, PI * 2, 0, .84), 0, .62, 0, PI).put('grey', new THREE.SphereGeometry(.985, 30, 9, 0, PI * 2, 0, .84), 0, .64, 0, PI).tor('red', .745, .025, 0, -.05, 0, H).cyl('dark', .12, .16, .2, 14, 0, -.42, 0).ball('eye', .055, 0, .52, 0).cyl('metal', .06, .05, .14, 10, 0, .44, 0); ring(3, a => d.bar('metal', .014, [Math.cos(a) * .7, -.02, Math.sin(a) * .7], [0, .46, 0])); const q = d.out(); q.children.forEach(c => { if (c.material === M.uber) c.material = M.dish; }); q.rotation.x = .75; q.position.y = .3; o.add(q); return g;
   },
   turret() {
-    const k = new Kit().cyl('dark', .75, .85, .2, 8, 0, .1, 0).cyl('hull', .4, .6, .8, 8, 0, .6, 0).tor('red', .45, .05, 0, .9, 0, H); const g = k.out();
-    sub(g, 'gun', new Kit().ball('hull', .38, 0, 0, 0).cyl('dark', .07, .09, 1.1, 6, -.17, .15, .5, 1.1).cyl('dark', .07, .09, 1.1, 6, .17, .15, .5, 1.1).box('cyan', .18, .1, .1, 0, .3, .25), 0, 1.2, 0); return g;
+    const k = new Kit().cyl('dark', .8, .88, .18, 24, 0, .09, 0).lathe('hull', [[.62, .18], [.6, .3], [.44, .6], [.42, .95], [.48, 1]], 24).tor('red', .46, .04, 0, .96, 0, H).band('haz', .8, .84, .1, 0, 1.6, 0, .1, 0).dec('warn', .22, .22, 0, .5, .53, -.45); bolts(k, 10, .72, .2); const g = k.out();
+    sub(g, 'gun', new Kit().box('hull', .56, .4, .62, 0, .06, -.02).box('dark', .6, .14, .4, 0, .12, 0).box('red', .3, .06, .5, 0, .28, -.04).cyl('dark', .065, .08, .9, 14, -.17, .08, .68, H).cyl('dark', .065, .08, .9, 14, .17, .08, .68, H).cyl('metal', .085, .085, .14, 14, -.17, .08, 1.1, H).cyl('metal', .085, .085, .14, 14, .17, .08, 1.1, H).box('eye', .14, .07, .06, 0, .1, .31).box('grey', .2, .3, .4, .36, .02, -.1), 0, 1.24, 0); return g;
   },
   ship() {
-    const k = new Kit().cyl('grey', 1.8, 1.9, .2, 12, 0, .1, 0).cyl('hull', .75, .75, 3.6, 12, 0, 2.6, 0).put('red', new THREE.ConeGeometry(.75, 1.4, 12), 0, 5.1, 0).cyl('dark', .5, .7, .5, 10, 0, .6, 0).tor('blue', .76, .06, 0, 3.7, 0, H).ball('win', .24, 0, 3.4, .62);
-    for (let i = 0; i < 3; i++) { const a = i * Math.PI * 2 / 3 + .5; k.box('red', .9, 1.4, .1, Math.cos(a) * 1, 1.1, Math.sin(a) * 1, 0, -a, -.3); } k.box('metal', .2, 4.6, .2, -1.5, 2.3, -.8).box('metal', 1, .1, .2, -1, 3.6, -.6).box('metal', 1, .1, .2, -1, 2, -.6); return k.out();
+    const k = new Kit().cyl('grey', 1.84, 1.92, .16, 36, 0, .08, 0).cyl('dark', 1.1, 1.1, .03, 30, 0, .18, 0).lathe('hull', [[.62, .85], [.78, 1.1], [.84, 1.9], [.84, 3.7], [.76, 4.5]], 32).lathe('red', [[.76, 4.5], [.6, 5.15], [.36, 5.7], [.1, 6], [0, 6.02]], 32).lathe('copper', [[.3, .85], [.34, .7], [.5, .3], [.52, .26]], 24).tor('blue', .85, .035, 0, 3.7, 0, H).tor('blue', .85, .035, 0, 1.9, 0, H).tor('metal', .77, .03, 0, 4.5, 0, H);
+    for (const y of [3.15, 4.1]) k.cyl('grey', .21, .21, .1, 20, 0, y, .8, H).cyl('win', .15, .15, .12, 20, 0, y, .81, H); ring(3, a => { a += .52; const c = Math.cos(a), s = Math.sin(a), f = new THREE.ExtrudeGeometry(new THREE.Shape([[0, 1.9], [0, .5], [.75, -.32], [.95, -.32], [.95, .3]].map(p => new THREE.Vector2(...p))), { depth: .08, bevelSize: .025, bevelThickness: .025, bevelSegments: 1 }); k.put('red', f, c * .74 - s * .04 * -1, .55, s * .74 - c * .04, 0, -a).cyl('dark', .12, .16, .2, 12, c * 1.6, .26, s * 1.6); });
+    k.band('ares', .84, .84, .4, .02, 1.7, 0, 2.55, 0); lattice(k, 'gold', -1.42, -.7, .42, .1, 5.2, 9); for (const y of [2.1, 3.6, 4.7]) k.box('grey', .8, .07, .2, -1, y, -.45, 0, -.45).box('amber', .05, .05, .05, -1.42, y + .1, -.48); k.ball('eye', .06, -1.42, 5.3, -.7); return k.out();
   },
 };
 export function roverModel() {
-  const k = new Kit().box('hull', 1, .45, 1.7, 0, .65, 0).box('visor', .8, .35, .5, 0, .95, .5).box('red', 1.02, .1, 1.72, 0, .5, 0).box('grey', .8, .2, .7, 0, .95, -.4).cyl('metal', .02, .02, .8, 4, .35, 1.4, -.6).box('win', .2, .1, .04, -.3, .65, .87).box('win', .2, .1, .04, .3, .65, .87);
-  for (const x of [-.58, .58]) for (const z of [-.6, 0, .6]) k.cyl('dark', .27, .27, .2, 10, x, .27, z, 0, 0, H); return k.out();
+  const k = new Kit().box('hull', .98, .34, 1.72, 0, .64, 0).box('dark', .8, .2, 1.9, 0, .5, 0).box('hull', .9, .42, .72, 0, .96, .42).put('visor', new RoundedBoxGeometry(.78, .3, .16, 1, .05), 0, 1, .74, -.28).box('visor', .04, .22, .42, .46, 1, .42).box('visor', .04, .22, .42, -.46, 1, .42).box('red', 1, .07, 1.74, 0, .72, 0).box('grey', .86, .07, .8, 0, 1.2, .4).box('rust', .4, .26, .4, .2, .94, -.5).box('blue', .32, .2, .36, -.22, .91, -.42).cap('hull', .13, .3, 0, .95, -.8, 0, 0, H);
+  for (const s of [-1, 1]) k.box('lamp', .16, .09, .04, s * .32, .66, .88).box('eye', .12, .06, .03, s * .34, .66, -.87).bar('metal', .02, [s * .42, .8, -.1], [s * .42, 1.1, -.1]).bar('metal', .02, [s * .42, 1.1, -.1], [s * .42, 1.1, -.85]).bar('metal', .02, [s * .42, 1.1, -.85], [s * .42, .8, -.85]);
+  k.cyl('metal', .012, .018, .9, 6, .36, 1.5, -.75).ball('eye', .035, .36, 1.95, -.75).box('lamp', .5, .07, .05, 0, 1.28, .74).dec('n04', .4, .2, 0, .6, -.957 + .0, 0, PI);
+  for (const x of [-.56, .56]) for (const z of [-.62, 0, .62]) { k.lathe('tyre', [[.16, -.12], [.27, -.11], [.29, -.06], [.29, .06], [.27, .11], [.16, .12]], 16, x, .29, z, 0, 0, H).cyl('metal', .15, .15, .2, 12, x, .29, z, 0, 0, H).cyl('red', .05, .05, .27, 8, x, .29, z, 0, 0, H); for (let i = 0; i < 9; i++) { const a = i * .698; k.box('tyre', .24, .05, .06, x, .29 + Math.cos(a) * .29, z + Math.sin(a) * .29, a); } } return k.out();
 }
-const JC = { ing: 'red', geo: 'copper', bot: 'leaf2', med: 'blue', cie: 'cyan', exp: 'dark' }, pc = {};
-export function personModel(job) {
-  pc[job] ??= (() => { const c = JC[job]; const g = new Kit().ball('hull', .19, 0, .82, 0).box('visor', .24, .16, .12, 0, .83, .13).box('hull', .32, .36, .22, 0, .5, 0).box(c, .34, .1, .24, 0, .55, 0).box(c, .24, .34, .14, 0, .55, -.17).box('hull', .1, .32, .12, -.22, .5, 0).box('hull', .1, .32, .12, .22, .5, 0).out(); const mk = x => { const l = new Kit().box('hull', .12, .32, .14, 0, -.14, 0).box('dark', .13, .08, .2, 0, -.3, .03).out(); l.name = 'leg' + x; l.position.set(x * .09, .33, 0); g.add(l); }; mk(-1); mk(1); g.traverse(o => o.receiveShadow = false); return g; })();
-  return pc[job].clone();
+const JC = { ing: 'red', geo: 'copper', bot: 'lime', med: 'blue', cie: 'teal', exp: 'gold', hero: 'red' };
+export function personModel(job) { // cuerpo, dos brazos y dos piernas articulados
+  return cached('p' + job, () => {
+    const c = JC[job], he = job === 'hero', k = new Kit();
+    k.cap('suit', .145, .16, 0, .56, 0).box('suit2', .27, .06, .22, 0, .42, 0).box(c, .3, .05, .24, 0, .455, 0).box('suit', .18, .13, .08, 0, .6, .135).box('cyan', .05, .03, .02, -.045, .625, .177).box('amber', .03, .03, .02, .04, .625, .177).box('suit2', .12, .025, .02, 0, .575, .177);
+    k.box('suit', .27, .34, .14, 0, .6, -.19).box(c, .28, .09, .15, 0, .68, -.19).cyl('metal', .035, .035, .2, 10, -.07, .58, -.28).cyl('metal', .035, .035, .2, 10, .07, .58, -.28).box('lamp', .05, .03, .02, 0, .7, -.268).pipe('suit2', .02, [.1, .72, -.14], [.17, .72, .02], [.09, .62, .13]);
+    k.tor('metal', .12, .025, 0, .735, 0, H).put('suit', new THREE.SphereGeometry(.178, 32, 20), 0, .87, 0).put('visor', new THREE.SphereGeometry(.184, 28, 12, .55, PI - 1.1, .98, 1.02), 0, .87, 0).arc(c, .175, .014, 2.56, 0, .87, 0, 0, H).box('suit2', .05, .08, .08, -.175, .87, 0).box('suit2', .05, .08, .08, .175, .87, 0).box('lamp', .035, .035, .03, .18, .93, .05);
+    if (he) k.box('red', .15, .06, .17, -.19, .72, 0, 0, 0, .35).box('red', .15, .06, .17, .19, .72, 0, 0, 0, -.35).cyl('metal', .006, .008, .3, 5, -.1, .98, -.22).ball('eye', .018, -.1, 1.13, -.22).dec('n04', .14, .07, 0, .56, -.27, 0, PI);
+    const g = k.out(); for (const s of [-1, 1]) { sub(g, 'leg' + s, new Kit().cap('suit', .066, .14, 0, -.09, 0).box('suit2', .11, .05, .11, 0, -.13, .02).box('suit', .115, .13, .13, 0, -.25, 0).box('suit2', .125, .06, .2, 0, -.33, .025), s * .08, .37, 0); sub(g, 'arm' + s, new Kit().ball(c, .072, 0, 0, 0).cap('suit', .052, .12, 0, -.1, 0).box('suit2', .09, .045, .09, 0, -.14, 0).cap('suit', .05, .08, 0, -.21, .03, -.35).ball('suit2', .055, 0, -.29, .07), s * .205, .69, 0); }
+    g.traverse(o => { if (o.isMesh) o.castShadow = o.parent === g || he; }); return g;
+  });
 }
+// ---------- Recursos del terreno
+const vein = (k, n, s) => { for (let i = 0; i < n; i++) k.ico(i % 3 === 1 ? 'copper' : 'ore', s * (.5 + (i * 37 % 10) / 16), Math.cos(i * 2.4) * s * i * .33, s * .32, Math.sin(i * 2.4) * s * i * .33, i, i * 2, i * 3); return k; };
+const shard = (k, m, n, s) => { for (let i = 0; i < n; i++) { const h = s * (1 + (i * 53 % 10) / 7), a = i * 2.4, r = i ? s * .42 : 0; k.put(m, new THREE.CylinderGeometry(s * .06, s * .22, h, 6), Math.cos(a) * r, h * .42, Math.sin(a) * r, Math.sin(a) * .35, i, -Math.cos(a) * .35).cone(m, s * .06, s * .1, 6, 0, -9, 0); } return k; };
+export const NODE = {
+  ore: () => vein(new Kit(), 6, .55).out(), ice: () => shard(new Kit(), 'ice', 7, .72).out(), crystal: () => shard(new Kit(), 'glow', 6, .55).out(),
+  scrap: () => new Kit().box('hull', 1, .06, .66, 0, .2, 0, .3, .4).box('foe', .42, .34, .4, .36, .2, .32, .2, .6).pipe('copper', .045, [-.5, .1, .3], [-.2, .4, .2], [.1, .2, .5], [.4, .5, .1]).cyl('red', .11, .11, .8, 14, -.3, .18, .25, H, .5).box('grey', .3, .05, .5, .1, .34, -.28, -.4, 0, .5).bar('metal', .025, [-.1, .1, -.2], [.3, .75, -.35]).out(),
+  crate: () => new Kit().box('blue', .96, .58, .72, 0, .33, 0).box('hull', 1, .1, .76, 0, .62, 0).box('dark', .1, .64, .78, -.3, .34, 0).box('dark', .1, .64, .78, .3, .34, 0).box('cyan', .16, .05, .03, 0, .5, .37).dec('logo', .26, .26, 0, .28, .363).out(),
+};
+export const DEPOT = (k, v) => cached(k + v, () => { const t = new Kit(); if (k === 'ice') shard(t, 'ice', 5 + v, .48 + v * .06); else vein(t, 5 + v, .4 + v * .04); return t.out(); });
