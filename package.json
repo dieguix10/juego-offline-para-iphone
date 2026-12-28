@@ -1,1 +1,20 @@
-{"name":"colonia-ares","private":true,"type":"module","scripts":{"build":"node build.mjs"},"dependencies":{"three":"0.188.0"},"devDependencies":{"@fontsource/barlow":"^6.0.1","@fontsource/barlow-semi-condensed":"^6.0.1","@fontsource/michroma":"^6.0.1","esbuild":"*"}}
+{
+  "name": "colonia-ares",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/*.test.js",
+    "test:web": "node test/navegador.mjs"
+  },
+  "dependencies": {
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@fontsource/barlow": "^6.0.1",
+    "@fontsource/barlow-semi-condensed": "^6.0.1",
+    "@fontsource/michroma": "^6.0.1",
+    "esbuild": "*",
+    "playwright-core": "^1.63.0"
+  }
+}

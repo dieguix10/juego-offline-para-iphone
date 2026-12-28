@@ -16,9 +16,11 @@ export const WEATHER = {
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const pick = a => a[Math.floor(Math.random() * a.length)];
 export const R = Math.random;
+const CAST = ['Nadia', 'Bruno', 'Irina']; // nombres reservados para los personajes de la historia
+export const stars = p => { const w = p.wk || 0; return w >= 15 ? 3 : w >= 8 ? 2 : w >= 3 ? 1 : 0; }; // experiencia: soles trabajados
 
 export class Sim {
-  constructor(state) { this.s = state; this.fx = []; this.recalc(); }
+  constructor(state) { this.s = state; this.fx = []; this.recalc(); if (state.v) while (state.sites.length + state.exps.length < 3) this.newSite(); }
   static create(diff = 'normal', story = false) {
     const s = {
       v: 1, diff, t: 7, nid: 1, res: { oxygen: 45, water: 45, food: 36, metal: DIFF[diff].metal, parts: 8, sci: 0 },
@@ -56,13 +58,13 @@ export class Sim {
   id() { return this.s.nid++; }
   log(m, k = 'info') { this.s.log.unshift({ t: this.s.t, m, k }); this.s.log.length = Math.min(this.s.log.length, 40); this.fx.push({ k: 'toast', m, tone: k }); }
   person(job) {
-    const used = new Set(this.s.people.map(p => p.name)), free = NAMES.filter(n => !used.has(n));
+    const used = new Set([...this.s.people.map(p => p.name), ...(this.s.hero ? CAST : [])]), free = NAMES.filter(n => !used.has(n));
     const p = { id: this.id(), name: free.length ? pick(free) : 'Colono ' + this.s.nid, job: job || pick(Object.keys(JOBS)), hp: 100, mo: 70, b: 0, away: 0, seed: R() };
     this.s.people.push(p); return p;
   }
   newSite() {
     const s = this.s, open = SITES.map((_, i) => i).filter(i => !s.sites.some(x => x.k === i) && !s.exps.some(x => x.k === i));
-    s.sites.push({ id: this.id(), k: pick(open), x: .1 + R() * .8, y: .12 + R() * .76 });
+    s.sites.push({ id: this.id(), k: open.length ? pick(open) : Math.floor(R() * SITES.length), x: .1 + R() * .8, y: .12 + R() * .76 });
   }
   add(type, x, z, done) {
     const b = { id: this.id(), type, x, z, hp: 100, prog: done ? 1 : 0, on: true };
@@ -70,6 +72,13 @@ export class Sim {
   }
   B(id) { return this.s.buildings.find(b => b.id === id); }
   count(t, done = true) { return this.s.buildings.filter(b => b.type === t && (!done || b.prog >= 1)).length; }
+  finish(b) { // obra terminada, la haga quien la haga
+    const s = this.s, T = TYPES[b.type]; if (b.ok) return; b.prog = 1; b.ok = 1; s.stats.built++; this.recalc(); this.fx.push({ k: 'done', b });
+    for (let i = 0; i < T.workers && this.idle().length > 1; i++) this.assign(b, 1);
+    this.log(`${T.name}: obra terminada` + (T.workers && !this.crew(b).length ? '. Falta personal' : ''), 'good');
+    if (b.type === 'ship' && !s.hero) this.launch();
+  }
+  launch(end) { const s = this.s; if (s.over) return; if (s.hero) s.hero.f.end = end; s.over = 'win'; s.event = null; this.fx.push({ k: 'win' }); }
   crew(b) { return this.s.people.filter(p => p.b === b.id); }
   idle() { return this.s.people.filter(p => !p.b && !p.away && !p.hero && p.hp > 25); }
   deposit(x, z) { return this.s.deposits.find(d => d.x === x && d.z === z); }
@@ -103,6 +112,11 @@ export class Sim {
     } else if (d < 0 && c.length) { (c.find(p => p.job !== T.job) || c[0]).b = 0; } else return false;
     return true;
   }
+  put(b, id) { // elegir a una persona concreta: entra, sale o cambia de sitio
+    const p = this.s.people.find(p => p.id === id), n = TYPES[b.type].workers; if (!n || !p || p.away || p.hero) return false;
+    if (p.b === b.id) { p.b = 0; return true; } if (p.hp <= 25) return false;
+    const c = this.crew(b); if (c.length >= n) c[0].b = 0; p.b = b.id; return true;
+  }
   recalc() {
     const s = this.s; this.cap = 0; this.batt = 0; this.house = 0;
     for (const b of s.buildings) if (b.prog >= 1) { const T = TYPES[b.type]; this.cap += T.store || 0; this.batt += T.batt || 0; this.house += T.house || 0; }
@@ -123,15 +137,15 @@ export class Sim {
     if (!team.length || this.rovers() < 1) return false;
     const I = this.siteInfo(site, team), id = this.id();
     team.forEach(p => { p.b = 0; p.away = id; });
-    this.s.exps.push({ id, k: site.k, x: site.x, y: site.y, team: team.map(p => p.id), start: this.s.t, end: this.s.t + I.hours, risk: I.risk });
+    this.s.exps.push({ id, names: team.map(p => p.name), k: site.k, x: site.x, y: site.y, team: team.map(p => p.id), start: this.s.t, end: this.s.t + I.hours, risk: I.risk });
     this.s.sites.splice(this.s.sites.indexOf(site), 1);
     this.fx.push({ k: 'rover', out: true }); return true;
   }
   give(o) { for (const k in o) this.s.res[k] = Math.max(0, this.s.res[k] + o[k]); }
-  hurt(p, d, why) { p.hp -= d; if (p.hp <= 0) this.kill(p, why); }
+  hurt(p, d, why) { p.hp -= d; if (p.hp > 0) return false; this.kill(p, why); return true; } // true si no sobrevive
   kill(p, why) {
     const i = this.s.people.indexOf(p); if (i < 0) return;
-    this.s.people.splice(i, 1); this.s.stats.dead++; if (p.hero && this.s.people.length) { const q = this.s.people.find(x => !x.away) || this.s.people[0]; q.hero = true; q.b = q.away = 0; this.s.hero.pid = q.id; this.log(`Ahora llevas a ${q.name}`, 'info'); } this.s.grief = 30; this.log(`${p.name} ha muerto: ${why}`, 'bad'); this.fx.push({ k: 'death' });
+    this.s.people.splice(i, 1); (this.s.gone ??= []).push(p.name); this.s.stats.dead++; if (p.hero && this.s.people.length) { const q = this.s.people.find(x => !x.away) || this.s.people[0]; for (const e of this.s.exps) e.team = e.team.filter(i => i !== q.id); q.hero = true; q.b = q.away = 0; this.s.hero.pid = q.id; this.log(`Ahora llevas a ${q.name}`, 'info'); } this.s.grief = 30; this.log(`${p.name} ha muerto: ${why}`, 'bad'); this.fx.push({ k: 'death' });
   }
   dmgMul() { return DIFF[this.s.diff].dmg * (this.has('escudo') ? .4 : 1); }
 
@@ -158,14 +172,15 @@ export class Sim {
     for (const b of s.buildings) {
       if (!this.working(b)) { b.eff = 0; continue; } const T = TYPES[b.type];
       let e = b.pw ?? 1;
-      if (T.workers) e *= this.crew(b).reduce((a, p) => a + (p.hp < 25 ? 0 : (p.job === T.job ? 1.4 : 1) * (.55 + p.mo / 180)), 0) / T.workers;
+      if (T.workers) e *= this.crew(b).reduce((a, p) => a + (p.hp < 25 ? 0 : (p.job === T.job ? 1.4 : 1) * (.55 + p.mo / 180) * (1 + stars(p) * .08)), 0) / T.workers;
       if ((b.type === 'mine' || b.type === 'ice') && this.has('perfora')) e *= 1.35;
       let lim = 1; for (const k in T.uses || {}) lim = Math.min(lim, s.res[k] / Math.max(1e-6, T.uses[k] * e * day)); lim = clamp(lim, 0, 1);
       b.eff = e * lim;
       for (const k in T.prod || {}) { // si el almacén está lleno no se malgastan materias primas
         if (T.workers + (T.uses ? 1 : 0) && b.type !== 'lander' && Object.keys(T.prod)[0] === k && k !== 'sci' && s.res[k] >= this.cap) b.eff = 0;
       }
-      for (const k in T.uses || {}) s.res[k] -= T.uses[k] * b.eff * day;
+      for (const k in T.uses || {}) s.res[k] = Math.max(0, s.res[k] - T.uses[k] * b.eff * day);
+      if (T.workers && b.eff > .02) for (const p of this.crew(b)) p.wk = (p.wk || 0) + day;
       for (const k in T.prod || {}) s.res[k] += T.prod[k] * b.eff * day * (k === 'food' && this.has('hidro') ? 1.35 : 1);
     }
     // --- supervivientes
@@ -193,22 +208,17 @@ export class Sim {
     const site = s.buildings.find(b => b.prog < 1);
     if (site) {
       site.prog += dt * speed / TYPES[site.type].work;
-      if (site.prog >= 1) {
-        site.prog = 1; s.stats.built++; this.recalc(); this.fx.push({ k: 'done', b: site });
-        const T = TYPES[site.type]; for (let i = 0; i < T.workers && this.idle().length > 1; i++) this.assign(site, 1);
-        this.log(`${T.name}: obra terminada` + (T.workers && !this.crew(site).length ? '. Falta personal' : ''), 'good');
-        if (site.type === 'ship') { s.over = 'win'; this.fx.push({ k: 'win' }); }
-      }
+      if (site.prog >= 1) this.finish(site); if (s.over) return;
     }
-    const hurtB = s.buildings.filter(b => b.prog >= 1 && b.hp < 100).sort((a, b) => this.urge(a) - this.urge(b))[0];
-    if (hurtB && s.res.metal > 0 && (!s.hero || s.hero.f.lander)) { const h = Math.min(100 - hurtB.hp, dt * (s.hero ? 8 : 4) * speed); hurtB.hp += h; s.res.metal = Math.max(0, s.res.metal - h * .08); }
+    const hurtB = s.buildings.filter(b => b.prog >= 1 && b.hp < 100).sort((a, b) => this.urge(a) - this.urge(b))[0], free = s.res.metal <= 0; // sin metal, lo vital aún se remienda despacio
+    if (hurtB && (!free || TYPES[hurtB.type].prio === 0 && hurtB.hp < 45) && (!s.hero || s.hero.f.lander)) { const h = Math.min(100 - hurtB.hp, dt * (s.hero ? 8 : 4) * speed * (free ? .35 : 1)); hurtB.hp += h; s.res.metal = Math.max(0, s.res.metal - h * .08); }
     // --- límites y ritmo
     for (const k in s.res) if (k !== 'sci' && s.res[k] > this.cap) s.res[k] = Math.max(this.cap, Math.min(before[k], s.res[k]));
     for (const k in s.res) s.rate[k] = (s.rate[k] || 0) * .9 + (s.res[k] - before[k]) / day * .1;
     this.weather(dt); this.meteors(); this.expeditions(); this.events();
     const M = this.goals[s.mission];
     if (M && M.g(s) >= M.n) { this.give(M.r); s.mission++; this.fx.push({ k: 'mission', m: M }); }
-    if (!s.people.length) { s.over = 'lose'; this.fx.push({ k: 'lose' }); }
+    if (!s.people.length) { s.over = 'lose'; s.event = null; this.fx = this.fx.filter(f => f.k !== 'event'); this.fx.push({ k: 'lose' }); }
   }
   urge(b) { return b.hp + (b.hp < 60 && TYPES[b.type].prio === 0 ? -60 : 0); }
   countOn(t) { return this.s.buildings.filter(b => b.type === t && this.working(b) && b.pw > .5).length; }
@@ -260,16 +270,20 @@ export class Sim {
     for (const e of [...s.exps]) {
       if (s.t < e.end) continue;
       s.exps.splice(s.exps.indexOf(e), 1); s.stats.exp++;
-      const S = SITES[e.k], team = s.people.filter(p => e.team.includes(p.id)), txt = [];
+      const S = SITES[e.k], team = s.people.filter(p => p.away === e.id), txt = [];
       team.forEach(p => p.away = 0);
-      const names = team.map(p => p.name).join(' y '); let mul = 1;
+      if (!team.length) { // nadie ha sobrevivido al viaje, o quien quedaba ahora es el personaje
+        while (s.sites.length < 3) this.newSite(); this.fx.push({ k: 'rover' }); if (!e.team.length) continue;
+        s.event = { title: 'El rover vuelve solo', text: `El piloto automático lo trae de vuelta con los asientos vacíos. ${(e.names || ['El equipo']).join(' y ')} no ${(e.names || []).length > 1 ? 'volverán' : 'volverá'}.`, loot: null }; this.fx.push({ k: 'event' }); return;
+      }
+      let mul = 1;
       if (R() < e.risk) {
         const p = pick(team); mul = .5; const d = 30 + R() * 45;
-        txt.push(`Un derrumbe sorprendió al equipo. ${p.name} volvió con heridas y hubo que dejar parte de la carga.`); this.hurt(p, d, 'accidente en la expedición');
+        const dead = this.hurt(p, d, 'accidente en la expedición'); txt.push(`Un derrumbe sorprendió al equipo. ${p.name} ${dead ? 'no ha sobrevivido' : 'volvió con heridas'} y hubo que dejar parte de la carga.`);
       } else txt.push('El viaje fue bien.');
       const loot = {}; for (const k in S.loot) loot[k] = Math.round(S.loot[k] * mul * (.85 + R() * .4)); this.give(loot);
       if (S.person && R() < S.person) { const p = this.person(); p.hp = 45; txt.push(`Encontraron a ${p.name} con vida (${JOBS[p.job].toLowerCase()}) y se une a la colonia.`); }
-      s.event = { title: S.n, text: `${names} ${team.length > 1 ? 'han' : 'ha'} vuelto. ${txt.join(' ')}`, loot, ch: null };
+      const back = team.filter(p => s.people.includes(p)).map(p => p.name); s.event = { title: S.n, text: `${!back.length ? 'El rover ha vuelto sin nadie a bordo.' : `${back.join(' y ')} ${back.length > 1 ? 'han' : 'ha'} vuelto.`} ${txt.join(' ')}`, loot, ch: null };
       this.fx.push({ k: 'rover' }, { k: 'event' }); while (s.sites.length < 3) this.newSite(); return;
     }
   }
@@ -280,7 +294,7 @@ export class Sim {
       const n = 1 + (R() < .45 ? 1 : 0) + (ant && R() < .3 ? 1 : 0);
       s.event = { id: 'pod', n }; this.fx.push({ k: 'event' }); return;
     }
-    if (s.t > s.nextEvent) { s.nextEvent = s.t + 34 + R() * 30; const ok = Object.keys(EVENTS).filter(k => k !== 'pod' && k !== s.lastEv && (!EVENTS[k].if || EVENTS[k].if(this))); const id = pick(ok); if (id) { s.lastEv = id; s.event = { id }; this.fx.push({ k: 'event' }); } }
+    if (s.t > s.nextEvent) { s.nextEvent = s.t + 34 + R() * 30; const ok = Object.keys(EVENTS).filter(k => k !== 'pod' && k !== s.lastEv && (!EVENTS[k].if || EVENTS[k].if(this))); const id = pick(ok); if (id) { s.lastEv = id; s.event = { id, who: some(this)?.id }; this.fx.push({ k: 'event' }); } }
   }
   eventView() {
     const e = this.s.event; if (!e) return null; if (!e.id) return { title: e.title, text: e.text, loot: e.loot, ch: [{ l: 'Seguir' }] };
@@ -293,32 +307,52 @@ export class Sim {
   }
 }
 const some = sim => pick(sim.s.people.filter(p => !p.away)) || sim.s.people[0];
+const who = (g, e) => g.s.people.find(p => p.id === e.who) || some(g) || { name: 'Alguien' }; // siempre la misma persona durante todo el suceso
 const mood = (sim, d) => sim.s.people.forEach(p => p.mo = clamp(p.mo + d, 0, 100));
 export const EVENTS = {
   pod: { title: 'Cápsula de emergencia', text: (g, e) => `Una cápsula pide permiso para aterrizar. Dentro hay ${e.n === 1 ? 'una persona' : e.n + ' personas'}. Ahora sois ${g.s.people.length} y tenéis ${g.house} camas.`, ch: (g, e) => [
     { l: 'Acogerles', do: () => { const a = []; for (let i = 0; i < e.n; i++) { const p = g.person(); p.hp = 70; a.push(`${p.name} (${JOBS[p.job].toLowerCase()})`); } mood(g, 5); g.give({ food: 5 }); return `Bienvenida a la colonia: ${a.join(', ')}. Traían unas raciones.`; } },
     { l: 'No podemos con más gente', do: () => { mood(g, -14); return 'La cápsula sigue su rumbo en silencio. Nadie habla en la cena.'; } }] },
-  fuga: { title: 'Fuga en los tanques', if: g => g.s.res.oxygen > 15, text: () => 'Una junta se ha roto y el oxígeno se escapa hacia el exterior.', ch: g => [
+  fuga: { title: 'Fuga en los tanques', if: g => g.s.res.oxygen > 15, text: () => 'Una junta se ha roto y el oxígeno se escapa hacia el exterior.', ch: (g, e) => [
     { l: 'Cambiar la junta', cost: { parts: 5 }, do: () => 'Reparado en minutos. No se ha perdido casi nada.' },
-    { l: 'Salir a taparla a mano', do: () => { const p = some(g); if (R() < .55) return `${p.name} lo consigue con cinta y mucha sangre fría.`; g.hurt(p, 40, 'fuga de oxígeno'); g.give({ oxygen: -15 }); return `${p.name} logra taparla, pero vuelve con heridas y se pierden 15 de oxígeno.`; } },
+    { l: 'Salir a taparla a mano', do: () => { const p = who(g, e); if (R() < .55) return `${p.name} lo consigue con cinta y mucha sangre fría.`; g.give({ oxygen: -15 }); return g.hurt(p, 40, 'fuga de oxígeno') ? `${p.name} logra taparla, pero ya no vuelve. Se pierden 15 de oxígeno.` : `${p.name} logra taparla, pero vuelve con heridas y se pierden 15 de oxígeno.`; } },
     { l: 'Cerrar el tanque', do: () => { g.give({ oxygen: -g.s.res.oxygen * .4 }); return 'Se pierde el 40 % del oxígeno, pero nadie corre peligro.'; } }] },
   plaga: { title: 'Hongos en el invernadero', if: g => g.count('green'), text: () => 'Una mancha gris avanza por las hojas. Si llega a las raíces, adiós cosecha.', ch: g => [
     { l: 'Quemar lo infectado', do: () => { g.give({ food: -g.s.res.food * .35 }); return 'Se pierde un tercio de la comida, pero la plaga termina aquí.'; } },
     { l: 'Buscar una cura', cost: { sci: 10 }, do: () => { g.give({ food: 8 }); return 'La cura funciona, y las plantas crecen con más fuerza.'; } },
     { l: 'Comerlo igualmente', do: () => { if (R() < .4) return 'Sabe a cartón mojado, pero nadie enferma.'; g.s.people.forEach(p => { p.hp = Math.max(8, p.hp - 25); }); return 'Mala idea. Toda la colonia pasa la noche enferma.'; } }] },
-  pelea: { title: 'Tensión en el comedor', if: g => g.s.people.length > 3, text: g => `${some(g).name} acusa a los demás de acaparar raciones. Los gritos se oyen por la radio.`, ch: g => [
+  pelea: { title: 'Tensión en el comedor', if: g => g.s.people.length > 3, text: (g, e) => `${who(g, e).name} acusa a los demás de acaparar raciones. Los gritos se oyen por la radio.`, ch: g => [
     { l: 'Repartir una cena especial', cost: { food: 10 }, do: () => { mood(g, 16); return 'Risas, música y una partida de cartas. Hacía falta.'; } },
     { l: 'Imponer disciplina', do: () => { mood(g, -8); return 'Se hace el silencio. El problema sigue ahí, pero todos trabajan.'; } }] },
   musica: { title: 'Mensaje de la Tierra', text: () => 'Llega un paquete de datos con 22 minutos de retraso: vídeos de las familias.', ch: g => [
     { l: 'Parar y verlos juntos', do: () => { mood(g, 20); return 'Hay lágrimas y abrazos. Mañana se trabajará mejor.'; } },
     { l: 'Usar el ancho de banda para datos', do: () => { mood(g, -6); g.give({ sci: 14 }); return 'Los datos orbitales suman 14 de ciencia.'; } }] },
-  fosil: { title: 'Algo en la roca', text: g => `${some(g).name} encuentra una estructura en espiral. Podría ser un fósil.`, ch: g => [
+  fosil: { title: 'Algo en la roca', text: (g, e) => `${who(g, e).name} encuentra una estructura en espiral. Podría ser un fósil.`, ch: (g, e) => [
     { l: 'Estudiarlo con cuidado', do: () => { g.give({ sci: 20 }); mood(g, 6); return 'No es concluyente, pero da 20 de ciencia y mucho de qué hablar.'; } },
-    { l: 'Excavar toda la zona', do: () => { if (R() < .5) { g.give({ metal: 35 }); return 'Bajo la espiral había una veta: 35 de metal.'; } const p = some(g); g.hurt(p, 30, 'derrumbe'); return `El suelo cede. ${p.name} sale con heridas.`; } }] },
+    { l: 'Excavar toda la zona', do: () => { if (R() < .5) { g.give({ metal: 35 }); return 'Bajo la espiral había una veta: 35 de metal.'; } const p = who(g, e); return g.hurt(p, 30, 'derrumbe') ? `El suelo cede y ${p.name} no logra salir.` : `El suelo cede. ${p.name} sale con heridas.`; } }] },
   corto: { title: 'Cortocircuito', if: g => g.batt > 60, text: () => 'Salen chispas del cuadro principal. Huele a plástico quemado.', ch: g => [
     { l: 'Cambiar el cuadro', cost: { parts: 4 }, do: () => 'Como nuevo.' },
     { l: 'Cortar la corriente', do: () => { g.s.energy *= .15; return 'Fuego apagado, pero las baterías se quedan casi vacías.'; } }] },
   satelite: { title: 'Satélite a la deriva', text: () => 'Un satélite antiguo caerá cerca. Podéis desviarlo hacia una zona accesible.', ch: g => [
     { l: 'Hacer que caiga cerca', do: () => { if (R() < .65) { g.give({ parts: 14, metal: 15 }); return 'Impacto limpio a 300 metros: 14 piezas y 15 de metal.'; } const b = pick(g.s.buildings); b.hp = Math.max(15, b.hp - 50); return `Demasiado cerca. Daños serios en: ${TYPES[b.type].name}.`; } },
     { l: 'Alejarlo', do: () => 'Cruza el cielo como una estrella fugaz. Precioso.' }] },
+  cumple: { title: 'Un cumpleaños', if: g => g.s.people.length > 2, text: (g, e) => `Hoy es el cumpleaños de ${who(g, e).name}. Ha intentado que nadie se entere.`, ch: g => [
+    { l: 'Hacer una tarta', cost: { food: 8 }, do: () => { mood(g, 15); return 'Sabe a patata, pero lleva una vela de verdad. Hay canciones hasta tarde.'; } },
+    { l: 'Felicitar y seguir', do: () => { mood(g, 3); return 'Unas palmadas en la espalda y de vuelta al trabajo.'; } }] },
+  vecinos: { title: 'Colonia Tianwen', if: g => g.sol > 5, text: () => 'Una colonia al otro lado del cráter propone un trueque por radio.', ch: g => [
+    { l: 'Agua por piezas', cost: { water: 20 }, do: () => { g.give({ parts: 14 }); return 'Su dron deja 14 piezas y una nota con un dibujo de las dos bases.'; } },
+    { l: 'Comida por metal', cost: { food: 14 }, do: () => { g.give({ metal: 38 }); return 'Su dron deja 38 de metal. «Aquí nadie sabe cocinar», dicen.'; } },
+    { l: 'Hoy no', do: () => 'Quedan en volver a llamar.' }] },
+  filtros: { title: 'Polvo en los filtros', if: g => g.sol > 2, text: () => 'El polvo fino ha atascado los filtros de aire. La gente tose.', ch: g => [
+    { l: 'Cambiar los filtros', cost: { parts: 3 }, do: () => 'Aire limpio otra vez.' },
+    { l: 'Limpiarlos a mano', do: () => { g.s.people.forEach(p => { p.hp = Math.max(10, p.hp - 10); }); return 'Funciona, pero todo el mundo pasa mala noche.'; } }] },
+  luces: { title: 'Luces en la cresta', if: g => g.sol > 3, text: (g, e) => `${who(g, e).name} ha visto luces moverse en la cresta, tres noches seguidas.`, ch: (g, e) => [
+    { l: 'Ir a mirar', do: () => { const p = who(g, e); if (R() < .6) { g.give({ parts: 9, sci: 8 }); return `Era una sonda vieja que aún parpadeaba. ${p.name} vuelve con 9 piezas y 8 de ciencia.`; } return g.hurt(p, 28, 'caída en la cresta') ? `${p.name} no regresa de la cresta.` : `No había nada, y ${p.name} resbala al bajar. Vuelve con heridas.`; } },
+    { l: 'Cerrar las persianas', do: () => { mood(g, -4); return 'Nadie habla del tema, pero todos miran de reojo la ventana.'; } }] },
+  flor: { title: 'La primera flor', if: g => g.count('green') || g.count('dome'), text: (g, e) => `${who(g, e).name} avisa a todos por radio: ha brotado una flor entre las patatas.`, ch: g => [
+    { l: 'Dejarla crecer', do: () => { mood(g, 12); return 'Le ponen nombre. Hay turnos para regarla.'; } },
+    { l: 'Analizarla', do: () => { g.give({ sci: 16 }); return 'Se ha adaptado a la luz de Marte: 16 de ciencia.'; } }] },
+  idea: { title: 'Una idea a las tres de la mañana', if: g => g.s.people.length > 3 && g.count('factory'), text: (g, e) => `${who(g, e).name} no puede dormir y ha rediseñado media fábrica en una servilleta.`, ch: g => [
+    { l: 'Probarlo', cost: { metal: 15 }, do: () => { if (R() < .7) { g.give({ parts: 18 }); return 'Funciona a la primera: 18 piezas.'; } return 'Hace mucho ruido y nada más. Al menos lo habéis intentado.'; } },
+    { l: 'Mañana lo vemos', do: () => 'La servilleta acaba en el corcho de la cocina.' }] },
 };

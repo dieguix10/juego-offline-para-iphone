@@ -24,7 +24,7 @@ export const TYPES = {
   lab: { name: 'Laboratorio', cat: 'Colonia', size: 1, cost: { metal: 24, parts: 4 }, work: 12, workers: 2, power: 3, prod: { sci: 18 }, job: 'cie', desc: 'Genera ciencia para investigar mejoras.' },
   rover: { name: 'Garaje de rover', cat: 'Colonia', size: 1, cost: { metal: 28, parts: 5 }, work: 12, workers: 0, power: 0.5, desc: 'Permite enviar una expedición a la vez por cada garaje.' },
   antenna: { name: 'Antena', cat: 'Colonia', size: 1, cost: { metal: 22, parts: 5 }, work: 10, workers: 0, power: 1.5, desc: 'Avisa antes de los desastres y atrae a más supervivientes.' },
-  turret: { name: 'Torre antimeteoros', cat: 'Colonia', size: 1, cost: { metal: 25, parts: 8 }, work: 10, workers: 0, power: 1.5, tech: 'defensa', prio: 0, desc: 'Destruye meteoros que caen cerca.' },
+  turret: { name: 'Torre antimeteoros', cat: 'Colonia', size: 1, cost: { metal: 25, parts: 8 }, work: 10, workers: 0, power: 1.5, tech: 'defensa', prio: 0, desc: 'Derriba meteoros cercanos y dispara a las máquinas que atacan.' },
   ship: { name: 'Lanzadera', cat: 'Colonia', size: 2, cost: { metal: 220, parts: 90 }, work: 90, workers: 0, tech: 'lanzadera', unique: true, desc: 'El billete de vuelta. Terminarla es ganar la partida.' },
 };
 export const TECHS = {
@@ -50,6 +50,10 @@ export const SITES = [
   { n: 'Cañón Mariner', t: 'Paredes de 7 km. Un tesoro para la ciencia.', h: 24, risk: .35, loot: { sci: 40 } },
   { n: 'Depósito de suministros', t: 'Un paracaídas ondea junto a una caja intacta.', h: 9, risk: .08, loot: { food: 28, oxygen: 20 } },
   { n: 'Señal desconocida', t: 'Se repite cada 88 minutos. No es de las nuestras.', h: 28, risk: .4, loot: { sci: 35, parts: 15 }, person: .3 },
+  { n: 'Satélite caído', t: 'Los paneles aún brillan entre la arena.', h: 11, risk: .15, loot: { parts: 10, sci: 10 } },
+  { n: 'Lago seco', t: 'Sal, barro antiguo y una costra de hielo limpio.', h: 13, risk: .16, loot: { water: 35, food: 10 } },
+  { n: 'Colonia Tianwen', t: 'Vuestros vecinos. Siempre tienen algo que ofrecer.', h: 18, risk: .1, loot: { food: 20, metal: 25, parts: 6 } },
+  { n: 'Monte Olimpo', t: 'El volcán más alto del sistema solar.', h: 30, risk: .38, loot: { sci: 55, metal: 20 } },
 ];
 export const MISSIONS = [
   { t: 'Construye 3 paneles solares', d: 'Toca Construir, elige el panel y colócalo.', g: s => cnt(s, 'solar'), n: 3, r: { metal: 20 } },

@@ -126,9 +126,9 @@ export const BUILD = {
     sub(g, 'gun', new Kit().box('hull', .56, .4, .62, 0, .06, -.02).box('dark', .6, .14, .4, 0, .12, 0).box('red', .3, .06, .5, 0, .28, -.04).cyl('dark', .065, .08, .9, 14, -.17, .08, .68, H).cyl('dark', .065, .08, .9, 14, .17, .08, .68, H).cyl('metal', .085, .085, .14, 14, -.17, .08, 1.1, H).cyl('metal', .085, .085, .14, 14, .17, .08, 1.1, H).box('eye', .14, .07, .06, 0, .1, .31).box('grey', .2, .3, .4, .36, .02, -.1), 0, 1.24, 0); return g;
   },
   ship() {
-    const k = new Kit().cyl('grey', 1.84, 1.92, .16, 36, 0, .08, 0).cyl('dark', 1.1, 1.1, .03, 30, 0, .18, 0).lathe('hull', [[.62, .85], [.78, 1.1], [.84, 1.9], [.84, 3.7], [.76, 4.5]], 32).lathe('red', [[.76, 4.5], [.6, 5.15], [.36, 5.7], [.1, 6], [0, 6.02]], 32).lathe('copper', [[.3, .85], [.34, .7], [.5, .3], [.52, .26]], 24).tor('blue', .85, .035, 0, 3.7, 0, H).tor('blue', .85, .035, 0, 1.9, 0, H).tor('metal', .77, .03, 0, 4.5, 0, H);
+    const b = new Kit().cyl('grey', 1.84, 1.92, .16, 36, 0, .08, 0).cyl('dark', 1.1, 1.1, .03, 30, 0, .18, 0), k = new Kit().lathe('hull', [[.62, .85], [.78, 1.1], [.84, 1.9], [.84, 3.7], [.76, 4.5]], 32).lathe('red', [[.76, 4.5], [.6, 5.15], [.36, 5.7], [.1, 6], [0, 6.02]], 32).lathe('copper', [[.3, .85], [.34, .7], [.5, .3], [.52, .26]], 24).tor('blue', .85, .035, 0, 3.7, 0, H).tor('blue', .85, .035, 0, 1.9, 0, H).tor('metal', .77, .03, 0, 4.5, 0, H);
     for (const y of [3.15, 4.1]) k.cyl('grey', .21, .21, .1, 20, 0, y, .8, H).cyl('win', .15, .15, .12, 20, 0, y, .81, H); ring(3, a => { a += .52; const c = Math.cos(a), s = Math.sin(a), f = new THREE.ExtrudeGeometry(new THREE.Shape([[0, 1.9], [0, .5], [.75, -.32], [.95, -.32], [.95, .3]].map(p => new THREE.Vector2(...p))), { depth: .08, bevelSize: .025, bevelThickness: .025, bevelSegments: 1 }); k.put('red', f, c * .74 - s * .04 * -1, .55, s * .74 - c * .04, 0, -a).cyl('dark', .12, .16, .2, 12, c * 1.6, .26, s * 1.6); });
-    k.band('ares', .84, .84, .4, .02, 1.7, 0, 2.55, 0); lattice(k, 'gold', -1.42, -.7, .42, .1, 5.2, 9); for (const y of [2.1, 3.6, 4.7]) k.box('grey', .8, .07, .2, -1, y, -.45, 0, -.45).box('amber', .05, .05, .05, -1.42, y + .1, -.48); k.ball('eye', .06, -1.42, 5.3, -.7); return k.out();
+    k.band('ares', .84, .84, .4, .02, 1.7, 0, 2.55, 0); lattice(b, 'gold', -1.42, -.7, .42, .1, 5.2, 9); for (const y of [2.1, 3.6, 4.7]) b.box('grey', .8, .07, .2, -1, y, -.45, 0, -.45).box('amber', .05, .05, .05, -1.42, y + .1, -.48); b.ball('eye', .06, -1.42, 5.3, -.7); const g = b.out(); sub(g, 'rocket', k, 0, 0, 0); return g; // el cohete va aparte para poder despegar
   },
 };
 export function roverModel() {
@@ -158,3 +158,11 @@ export const NODE = {
   crate: () => new Kit().box('blue', .96, .58, .72, 0, .33, 0).box('hull', 1, .1, .76, 0, .62, 0).box('dark', .1, .64, .78, -.3, .34, 0).box('dark', .1, .64, .78, .3, .34, 0).box('cyan', .16, .05, .03, 0, .5, .37).dec('logo', .26, .26, 0, .28, .363).out(),
 };
 export const DEPOT = (k, v) => cached(k + v, () => { const t = new Kit(); if (k === 'ice') shard(t, 'ice', 5 + v, .48 + v * .06); else vein(t, 5 + v, .4 + v * .04); return t.out(); });
+export function dogModel() { // Tuerca, el perro robot
+  return cached('dog', () => {
+    const k = new Kit().cap('hull', .17, .34, 0, .46, 0, H).box('red', .2, .05, .3, 0, .62, -.02).box('grey', .3, .12, .3, 0, .44, .02).cyl('dark', .09, .1, .12, 14, 0, .52, .3, H - .5).box('hull', .26, .22, .26, 0, .66, .42).box('dark', .2, .1, .04, 0, .68, .555).box('cyan', .05, .05, .02, -.05, .69, .58).box('cyan', .05, .05, .02, .05, .69, .58).box('grey', .13, .1, .14, 0, .6, .6).ball('dark', .03, 0, .63, .68).box('amber', .12, .03, .02, 0, .5, -.36);
+    for (const s of [-1, 1]) k.box('red', .05, .16, .1, s * .12, .82, .38, -.25, 0, s * -.2); const g = k.out();
+    for (let i = 0; i < 4; i++) { const s = i % 2 ? 1 : -1; sub(g, 'l' + i, new Kit().ball('dark', .065, 0, 0, 0).bar('metal', .035, [0, 0, 0], [0, -.2, -.05]).bar('grey', .03, [0, -.2, -.05], [0, -.36, .02]).ball('dark', .045, 0, -.37, .03), s * .15, .4, i < 2 ? .2 : -.2); }
+    sub(g, 'tail', new Kit().bar('metal', .015, [0, 0, 0], [0, .26, -.12]).ball('eye', .035, 0, .28, -.13), 0, .56, -.32); return g;
+  });
+}

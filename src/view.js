@@ -16,6 +16,7 @@ const c1 = new THREE.Color(), c2 = new THREE.Color(), V = new THREE.Vector3(), V
 const PLANE = new THREE.BoxGeometry(1, .05, 1), BEAM = new THREE.BoxGeometry(.09, .09, 1).translate(0, 0, .5), FLAT = new THREE.PlaneGeometry(1, 1).rotateX(-H2), ICO = new THREE.IcosahedronGeometry(1, 1);
 export const LEVELS = [{ dpr: 1.5, sh: 1024 }, { dpr: 1.35, post: 1, ms: 2, sh: 1024 }, { dpr: 1.7, post: 1, ms: 4, sh: 2048 }, { dpr: 2, post: 1, ms: 4, sh: 2048 }];
 const FRAGEND = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}';
+const METEOR = {}; // todos los meteoros comparten forma y material
 export const rockGeo = (seed, det = 1, amp = .34) => { const g = new THREE.IcosahedronGeometry(1, det), p = g.attributes.position; for (let i = 0; i < p.count; i++) { V.fromBufferAttribute(p, i); const n = noise(V.x * 1.7 + seed * 9 + 20, V.y * 1.7 + V.z * 1.3 + 20) + noise(V.z * 3.1 + 40 + seed, V.x * 2.6 - V.y * 2.2 + 40) * .5; V.multiplyScalar(1 - amp + n * amp * 1.25); if (V.y < -.45) V.y = -.45; p.setXYZ(i, V.x, V.y, V.z); } g.computeVertexNormals(); return g; };
 const inst = (g, m, n, col) => { const i = new THREE.InstancedMesh(g, m, n); i.count = 0; i.frustumCulled = false; if (col) i.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); return i; };
 const flatM = (map, color, o = {}) => new THREE.MeshBasicMaterial({ map, color, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, ...o });
@@ -26,7 +27,7 @@ export class View {
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = this.ex = 1.02;
     initMaterials(); this.envs = makeEnvs(r); this.post = new Post(r); this.hdr = this.testHdr();
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(42, 1, .4, 700); this.scene.fog = new THREE.Fog(0xe0a57c, 45, 190);
-    this.t = new THREE.Vector3(0, 0, 0); this.goal = this.t.clone(); this.yaw = .7; this.dist = 30; this.gdist = 30; this.pitch = .85; this.hp = .43; this.shake = 0; this.time = 0; this.cine = false;
+    this.t = new THREE.Vector3(0, 0, 0); this.goal = this.t.clone(); this.yaw = .7; this.dist = 30; this.gdist = 30; this.pitch = .85; this.hp = .43; this.shake = 0; this.time = 0; this.cine = false; this.fly = null;
     this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = true; this.sun.shadow.bias = -.0005; this.sun.shadow.normalBias = .045;
     this.hemi = new THREE.HemisphereLight(0xffd8b8, 0x7a4030, 1); this.scene.add(this.sun, this.sun.target, this.hemi);
     this.out = new THREE.Group(); this.scene.add(this.out); this.world = new THREE.Group(); this.out.add(this.world);
@@ -39,7 +40,7 @@ export class View {
   setQ(q) { this.q = q; this.lv = -1; this.perf = { n: 0, t: 0, skip: 60, cap: 25, last: 0 }; this.level(q === 'baja' || !this.hdr ? 0 : devicePixelRatio > 1.7 ? 3 : 2); }
   level(n) { if (n === this.lv) return; this.lv = n; const L = LEVELS[n], s = this.sun.shadow; if (s.mapSize.x !== L.sh) { s.mapSize.set(L.sh, L.sh); s.map?.dispose(); s.map = null; } this.resize(); }
   measure() {
-    const P = this.perf, now = performance.now(), d = now - P.last; P.last = now; if (this.q !== 'auto' || d > 400 || document.hidden) return; if (P.skip-- > 0) return; P.t += d; if (++P.n < 80) return; const avg = P.t / P.n; P.n = P.t = 0;
+    const P = this.perf, now = performance.now(), d = now - P.last; P.last = now; if (this.paused) { P.skip = 20; return; } if (this.q !== 'auto' || d > 400 || document.hidden) return; if (P.skip-- > 0) return; P.t += d; if (++P.n < 80) return; const avg = P.t / P.n; P.n = P.t = 0;
     if (P.from !== undefined) { const gain = P.from / avg; const back = P.prev; P.from = undefined; if (gain < 1.12 && avg > 30 && avg < 37) { P.cap = 38; this.level(back); P.skip = 30; return; } } // el móvil va limitado a 30 por ahorro de batería
     if (avg > P.cap && this.lv > 0) { P.from = avg; P.prev = this.lv; this.level(this.lv - 1); P.skip = 30; }
   }
@@ -103,7 +104,7 @@ export class View {
     this.ghost.visible = this.grid.visible = true; this.ghost.position.set(w2(x, n), 0, w2(z, n)); this.grid.material.uniforms.p.value.set(w2(x, n), w2(z, n)); this.gpad.scale.setScalar(n * 2.1); this.gm.color.set(ok ? 0x6fd8ff : 0xff4a30); this.holoU.c.value.set(ok ? 0x4fc3ff : 0xff3a20);
   }
   load(sim, adv) {
-    this.sim = sim; this.adv = adv; this.cine = false; this.av.load(adv); this.person = !!adv; this.k = adv ? 1 : 0; this.hp = .43; if (adv) { this.yaw = .5; this.t.set(adv.x, 0, adv.z); } this.world.clear(); this.b.clear(); this.p.clear(); this.m.clear(); this.trucks = []; this.beams = []; this.select(null); this.setGhost(null); this.steps.count = this.tyres.count = this.sI = this.tI = 0; this.envK = null;
+    this.land(); this.sim = sim; this.adv = adv; this.cine = false; this.av.load(adv); this.person = !!adv; this.k = adv ? 1 : 0; this.hp = .43; if (adv) { this.yaw = .5; this.t.set(adv.x, 0, adv.z); } this.world.clear(); this.b.clear(); this.p.clear(); this.m.clear(); this.trucks = []; this.beams = []; this.select(null); this.setGhost(null); this.steps.count = this.tyres.count = this.sI = this.tI = 0; this.envK = null;
     for (const d of sim.s.deposits) { const g = DEPOT(d.k, Math.floor(hash(d.x, d.z) * 3)); g.rotation.y = hash(d.z, d.x) * 6.3; g.position.set(w2(d.x), 0, w2(d.z)); this.world.add(g); g.userData.dep = d.x + ',' + d.z; }
     sim.s.buildings.forEach(b => this.addB(b)); this.repad(); for (const m of sim.s.meteors) this.addM(m);
     this.goal.set(0, 0, 0); this.gdist = 26;
@@ -119,7 +120,7 @@ export class View {
     this.world.add(g, bar); this.b.set(b.id, e); if (this.b.size > 1) this.repad();
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) this.world.children.forEach(o => { if (o.userData.dep === (b.x + i) + ',' + (b.z + j)) { o.scale.setScalar(.5); if (b.type !== 'ice' && b.type !== 'mine') o.visible = false; } });
   }
-  addM(m) { const g = new THREE.Group(), o = new THREE.Mesh(rockGeo(3, 1, .4), new THREE.MeshStandardMaterial({ color: 0x2a1a16, emissive: 0xff4a12, emissiveIntensity: 3, flatShading: true })); o.scale.setScalar(.6); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: SPR.glow, color: c1.set(0xff7a2a).multiplyScalar(2.4).clone(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); s.scale.setScalar(5.5); g.add(o, s); const tg = new THREE.Mesh(FLAT, flatM(SPR.mark, 0xff4a2a)); tg.position.set(w2(m.x, 0), .12, w2(m.z, 0)); tg.renderOrder = 3; this.world.add(g, tg); this.m.set(m.id, { g, m, tg }); }
+  addM(m) { const g = new THREE.Group(), o = new THREE.Mesh(METEOR.g ??= rockGeo(3, 1, .4), METEOR.m ??= new THREE.MeshStandardMaterial({ color: 0x2a1a16, emissive: 0xff4a12, emissiveIntensity: 3, flatShading: true })); o.scale.setScalar(.6); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: SPR.glow, color: c1.set(0xff7a2a).multiplyScalar(2.4).clone(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); s.scale.setScalar(5.5); g.add(o, s); const tg = new THREE.Mesh(FLAT, flatM(SPR.mark, 0xff4a2a)); tg.position.set(w2(m.x, 0), .12, w2(m.z, 0)); tg.renderOrder = 3; this.world.add(g, tg); this.m.set(m.id, { g, m, tg }); }
   beam(a, b, c = 0x7fe3ff) { const d = a.distanceTo(b), o = new THREE.Mesh(BEAM, new THREE.MeshBasicMaterial({ color: c1.set(c).multiplyScalar(3.5).clone(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); o.scale.set(1, 1, d); o.position.copy(a); o.lookAt(b); this.scene.add(o); this.beams.push({ o, l: .22 }); }
   fx(f) {
     this.av.fx(f);
@@ -135,6 +136,20 @@ export class View {
     }
     if (f.k === 'rover') { const s = [...this.b.values()].find(e => e.b.type === 'rover'); if (s) { const o = cached('rover', roverModel), a = rnd(0, 6.28), far = new THREE.Vector3(Math.cos(a) * 60, 0, Math.sin(a) * 60), near = s.g.position.clone().add(new THREE.Vector3(0, 0, 1.6)); o.position.copy(f.out ? near : far); this.world.add(o); this.trucks.push({ o, to: f.out ? far : near, d: 0 }); } }
     if (f.k === 'flare') this.flash = 1;
+  }
+  // --- despegue: la cámara se queda en tierra y sigue al cohete
+  launch(end, done) {
+    const e = [...this.b.values()].find(e => e.b.type === 'ship'); if (!e?.parts.rocket) return done(); const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: SPR.glow, color: c1.set(0xff9a4a).multiplyScalar(3).clone(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); glow.scale.setScalar(.01); e.parts.rocket.add(glow); glow.position.y = .1;
+    this.fly = { t: 0, e, glow, end, done, yaw: this.yaw };
+  }
+  land() { const f = this.fly; if (!f) return; this.fly = null; f.e.parts.rocket.position.y = 0; f.e.parts.rocket.remove(f.glow); f.glow.material.dispose(); }
+  skip() { if (this.fly?.done && this.fly.t > 1) this.fly.t = 99; }
+  flyStep(dt) {
+    const f = this.fly, r = f.e.parts.rocket, p = f.e.g.position, t = f.t += dt, u = Math.max(0, t - 2.4), y = r.position.y = Math.min(400, u * u * 1.5), on = Math.min(1, t / 1.6);
+    f.glow.scale.setScalar((2.2 + Math.random() * .8) * on * (1 + Math.min(2.5, u * .5))); this.shake = Math.max(0, .34 * on - u * .045);
+    if (y < 60) { if (Math.random() < dt * 60) this.puff(p.x + rnd(-.4, .4), y + .4, p.z + rnd(-.4, .4), 3, { c: 0xffa040, a: 1, s: .9, v: 1.6, up: -2.5, life: .5 }); if (y < 16 && Math.random() < dt * 60) this.puff(p.x + rnd(-1, 1), .3, p.z + rnd(-1, 1), 3, { c: 0xd8b8a4, s: 1.6, v: 5.5 * on, up: .12, life: 2.6, o: .55 }); if (Math.random() < dt * 40) this.puff(p.x + rnd(-.2, .2), y, p.z + rnd(-.2, .2), 1, { c: 0xe8dcd4, s: 1.1, v: .5, life: 3, o: .5 }); }
+    const a = f.yaw + .25 + t * .035, d = 14 + Math.min(5, u * .8); this.cam.position.set(p.x + Math.sin(a) * d + rnd(-1, 1) * this.shake * .3, 2.1 + rnd(-1, 1) * this.shake * .3, p.z + Math.cos(a) * d); this.cam.lookAt(p.x, 2.6 + y * .97, p.z);
+    if (t > 9.4 && f.done) { const g = f.done; f.done = null; g(); }
   }
   select(id) { this.selId = id; }
   toGround(px, py) { this.ray.setFromCamera({ x: px / innerWidth * 2 - 1, y: -py / innerHeight * 2 + 1 }, this.cam); const r = this.ray.ray, t = -r.origin.y / r.direction.y; return t > 0 ? r.origin.clone().addScaledVector(r.direction, t) : null; }
@@ -174,6 +189,7 @@ export class View {
     if (per) { V.set(A.x + Math.sin(A.ang) * (A.driving ? 2.5 : .6), A.d ? 0 : height(A.x, A.z), A.z + Math.cos(A.ang) * (A.driving ? 2.5 : .6)); this.t.lerp(V, 1 - Math.exp(-dt * 9)); } else { this.goal.y = 0; this.t.lerp(this.goal, 1 - Math.exp(-dt * 10)); }
     const fight = per && !A.d && A.foes.some(e => Math.hypot(e.x - A.x, e.z - A.z) < 16), near = A?.d ? 15 : A?.driving ? 19 : fight ? 15.5 : 13; this.fp = lerp(this.fp ?? 0, fight ? .14 : 0, 1 - Math.exp(-dt * 2)); this.dist = lerp(this.dist, per ? near : this.gdist, 1 - Math.exp(-dt * 5)); if (this.cine) { this.yaw = 1.97 + Math.sin(T * .09) * .1; const y = 1.97, q = this.dist * .53; this.star.position.set(this.t.x + Math.sin(y) * q + Math.cos(y) * 1.5, Math.sin(T * 1.8) * .006, this.t.z + Math.cos(y) * q - Math.sin(y) * 1.5); this.star.rotation.y = y + Math.PI + .22; } const pit = this.cine ? .1 : lerp(clamp(.42 + this.dist * .013, .5, 1.05), A?.d ? 1 : this.hp + this.fp, this.k), cp = Math.cos(pit), sh = this.shake = Math.max(0, this.shake - dt * 1.5);
     this.cam.position.set(this.t.x + Math.sin(this.yaw) * cp * this.dist + rnd(-sh, sh) * .4, this.t.y + Math.sin(pit) * this.dist, this.t.z + Math.cos(this.yaw) * cp * this.dist + rnd(-sh, sh) * .4); if (per && !A.d) this.cam.position.y = Math.max(this.cam.position.y, height(this.cam.position.x, this.cam.position.z) + 1.5); this.cam.lookAt(this.t.x, this.t.y + (this.cine ? 3.1 : .5 + this.k * (A?.d ? .8 : 1.75)), this.t.z);
+    if (this.fly) this.flyStep(dt);
     // cielo y luz
     let i = 0; while (KEYS[i + 1][0] < h) i++; const a = KEYS[i], b = KEYS[i + 1], f = (h - a[0]) / (b[0] - a[0]); this.storm = lerp(this.storm ?? 0, W === 'dust' ? 1 : 0, dt * .5);
     const st = this.storm, u = this.skyU, day = clamp(sim.sun * 3, 0, 1), D = A?.d; u.a.value.set(a[1]).lerp(c2.set(b[1]), f); u.b.value.set(a[2]).lerp(c2.set(b[2]), f); const sc = c2.set(0xb0603a).multiplyScalar(.16 + day * .7); u.a.value.lerp(sc, st * .88); u.b.value.lerp(sc, st * .92);
