@@ -1,1 +1,7 @@
 # juego-offline-para-iphone
+
+## Colonia Ares
+Juego 3D de supervivencia en Marte para jugar sin conexión (PWA). `npm i && npm run build` genera `docs/` (la web para publicar) y `preview.html` (un solo archivo). Ninguno de los dos se guarda en el repositorio.
+
+- `src/sim.js`: reglas del juego, sin gráficos. `src/data.js`: edificios, tecnologías, objetivos y equilibrio.
+- `src/view.js` y `src/models.js`: mundo 3D (three.js). `src/main.js`: interfaz. `src/sw.js`: copia sin conexión.

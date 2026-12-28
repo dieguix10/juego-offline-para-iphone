@@ -1,0 +1,1 @@
+{"name":"colonia-ares","private":true,"type":"module","scripts":{"build":"node build.mjs"},"dependencies":{"three":"0.188.0"},"devDependencies":{"esbuild":"*","@fontsource/saira-semi-condensed":"*"}}
