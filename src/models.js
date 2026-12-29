@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { U, M, DEC } from './materials.js';
+import { gemGeo, rockGeo } from './rock.js';
 const H = Math.PI / 2, PI = Math.PI, col = {}, v3 = a => new THREE.Vector3(...a);
 const tf = (g, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { g = g.index ? g.toNonIndexed() : g; for (const k in g.attributes) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1))); return g; };
 export class Kit {
@@ -165,10 +166,10 @@ export function personModel(job, free = 0) { // cuerpo, dos brazos y dos piernas
   });
 }
 // ---------- Recursos del terreno
-const vein = (k, n, s) => { for (let i = 0; i < n; i++) k.ico(i % 3 === 1 ? 'copper' : 'ore', s * (.5 + (i * 37 % 10) / 16), Math.cos(i * 2.4) * s * i * .33, s * .32, Math.sin(i * 2.4) * s * i * .33, i, i * 2, i * 3); return k; };
-const shard = (k, m, n, s) => { for (let i = 0; i < n; i++) { const h = s * (1 + (i * 53 % 10) / 7), a = i * 2.4, r = i ? s * .42 : 0; k.put(m, new THREE.CylinderGeometry(s * .06, s * .22, h, 6), Math.cos(a) * r, h * .42, Math.sin(a) * r, Math.sin(a) * .35, i, -Math.cos(a) * .35).cone(m, s * .06, s * .1, 6, 0, -9, 0); } return k; };
+const vein = (k, n, s) => { for (let i = 0; i < n; i++) { const q = s * (.55 + (i * 37 % 10) / 15); k.put(i % 3 === 1 ? 'copper' : 'ore', rockGeo(i + 70, 3, .3).scale(q, q, q), Math.cos(i * 2.4) * s * i * .33, s * .3, Math.sin(i * 2.4) * s * i * .33, i * .3, i * 2, 0); } return k; };
+const shard = (k, m, n, s) => { for (let i = 0; i < n; i++) { const h = s * (1 + (i * 53 % 10) / 7), a = i * 2.4, r = i ? s * .42 : 0; k.put(m, gemGeo(s * (.17 + (i * 29 % 7) * .012), h * 1.06), Math.cos(a) * r, -.04, Math.sin(a) * r, Math.sin(a) * .35, i, -Math.cos(a) * .35); } return k; };
 export const NODE = {
-  ore: () => vein(new Kit(), 6, .55).out(), ice: () => shard(new Kit(), 'ice', 7, .72).out(), crystal: () => shard(new Kit(), 'glow', 6, .55).out(),
+  ore: () => vein(new Kit(), 6, .55).out(), ice: () => shard(new Kit(), 'ice', 7, .72).out(), crystal: () => shard(new Kit(), 'gemA', 6, .55).out(),
   scrap: () => new Kit().box('hull', 1, .06, .66, 0, .2, 0, .3, .4).box('foe', .42, .34, .4, .36, .2, .32, .2, .6).pipe('copper', .045, [-.5, .1, .3], [-.2, .4, .2], [.1, .2, .5], [.4, .5, .1]).cyl('red', .11, .11, .8, 14, -.3, .18, .25, H, .5).box('grey', .3, .05, .5, .1, .34, -.28, -.4, 0, .5).bar('metal', .025, [-.1, .1, -.2], [.3, .75, -.35]).out(),
   crate: () => new Kit().box('blue', .96, .58, .72, 0, .33, 0).box('hull', 1, .1, .76, 0, .62, 0).box('dark', .1, .64, .78, -.3, .34, 0).box('dark', .1, .64, .78, .3, .34, 0).box('cyan', .16, .05, .03, 0, .5, .37).dec('logo', .26, .26, 0, .28, .363).out(),
 };
