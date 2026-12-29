@@ -25,6 +25,10 @@ export const TYPES = {
   rover: { name: 'Garaje de rover', cat: 'Colonia', size: 1, cost: { metal: 28, parts: 5 }, work: 12, workers: 0, power: 0.5, desc: 'Permite enviar una expedición a la vez por cada garaje.' },
   antenna: { name: 'Antena', cat: 'Colonia', size: 1, cost: { metal: 22, parts: 5 }, work: 10, workers: 0, power: 1.5, desc: 'Avisa antes de los desastres y atrae a más supervivientes.' },
   turret: { name: 'Torre antimeteoros', cat: 'Colonia', size: 1, cost: { metal: 25, parts: 8 }, work: 10, workers: 0, power: 1.5, tech: 'defensa', prio: 0, desc: 'Derriba meteoros cercanos y dispara a las máquinas que atacan.' },
+  heater: { name: 'Fábrica de calor', cat: 'Verde', size: 2, cost: { metal: 60, parts: 16 }, work: 18, workers: 1, power: 7, uses: { metal: 6 }, terra: { heat: 2.6, air: .6 }, job: 'ing', green: true, desc: 'Suelta gases que abrigan el planeta. Sube el calor y un poco el aire.' },
+  melter: { name: 'Fundidor de hielo', cat: 'Verde', size: 1, cost: { metal: 38, parts: 12 }, work: 12, workers: 0, power: 6, terra: { water: 2.3 }, green: true, desc: 'Derrite el hielo profundo. El agua llena los cráteres.' },
+  algae: { name: 'Estanque de algas', cat: 'Verde', size: 2, cost: { metal: 42, parts: 10 }, work: 14, workers: 0, power: 3, uses: { water: 8 }, terra: { air: 2.4, life: .4 }, green: true, desc: 'Convierte agua y luz en aire respirable. No necesita personal.' },
+  nursery: { name: 'Vivero', cat: 'Verde', size: 1, cost: { metal: 36, parts: 14 }, work: 12, workers: 1, power: 3, uses: { water: 6 }, terra: { life: 2.8 }, job: 'bot', green: true, desc: 'Lanza semillas con drones y te da brotes para plantar.' },
   ship: { name: 'Lanzadera', cat: 'Colonia', size: 2, cost: { metal: 220, parts: 90 }, work: 90, workers: 0, tech: 'lanzadera', unique: true, desc: 'El billete de vuelta. Terminarla es ganar la partida.' },
 };
 export const TECHS = {

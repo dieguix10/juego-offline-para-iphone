@@ -10,6 +10,9 @@ export const musicTick = mood => mus?.tick(mood, snd.on && snd.music);
 export const setMusic = v => { snd.music = v; };
 export const sleep = v => { if (ac) (v ? ac.suspend() : ac.resume())?.catch?.(() => {}); }; // en segundo plano no debe sonar nada
 export const setSound = v => { snd.on = v; if (master) master.gain.value = v ? .5 : 0; };
+let drip; export const setRain = v => { // lluvia: el mismo ruido, filtrado hacia los agudos
+  if (!ac) return; if (!drip) { if (v < .03) return; const s = ac.createBufferSource(), f = ac.createBiquadFilter(), n = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; s.buffer = n; s.loop = true; f.type = 'bandpass'; f.frequency.value = 3200; f.Q.value = .4; drip = ac.createGain(); drip.gain.value = 0; s.connect(f).connect(drip).connect(master); s.start(); } drip.gain.setTargetAtTime(v * .1, ac.currentTime, .8);
+};
 export const setWind = v => { if (wind) wind.gain.setTargetAtTime(.1 + v * .5, ac.currentTime, 1); };
 const tone = (f, t, dur, type = 'sine', g = .15, to) => { const o = ac.createOscillator(), a = ac.createGain(), n = ac.currentTime + t; o.type = type; o.frequency.setValueAtTime(f, n); if (to) o.frequency.exponentialRampToValueAtTime(to, n + dur); a.gain.setValueAtTime(g, n); a.gain.exponentialRampToValueAtTime(.001, n + dur); o.connect(a).connect(master); o.start(n); o.stop(n + dur); };
 const boom = (g, fr, dur) => { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), a = ac.createGain(); s.buffer = noise; f.type = 'lowpass'; f.frequency.value = fr; a.gain.setValueAtTime(g, ac.currentTime); a.gain.exponentialRampToValueAtTime(.001, ac.currentTime + dur); s.connect(f).connect(a).connect(master); s.start(0, Math.random() * 2, dur); };

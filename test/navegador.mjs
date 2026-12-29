@@ -1,5 +1,5 @@
 // Abre el juego compilado (docs/) en un Chrome con pantalla de iPhone y comprueba lo básico, también sin conexión.
-// Usa el Chrome instalado; con CHROME=/ruta se elige otro. Con «base» o «grieta» se lanza solo esa parte.
+// Usa el Chrome instalado; con CHROME=/ruta se elige otro. Con «base», «grieta» o «verde» se lanza solo esa parte.
 import { chromium } from 'playwright-core'; import { createServer } from 'http'; import { readFileSync } from 'fs'; import assert from 'node:assert/strict';
 const only = process.argv[2], part = k => !only || only === k;
 const T = { html: 'text/html', js: 'text/javascript', png: 'image/png', webmanifest: 'application/json' };
@@ -27,6 +27,16 @@ try {
     await p.click('[data-a=grieta]'); await p.click('[data-m=res]'); await p.waitForFunction(() => ares.adv?.run?.n === 2); await p.click('#floor'); await p.click('[data-m=end]'); await p.click('[data-m=end]'); await p.waitForSelector('[data-m=again]'); await p.click('[data-m=no]'); await p.waitForSelector('#title:not([hidden])'); assert.equal(await p.evaluate(() => ares.meta.best), 2); assert.equal(await p.evaluate(() => ares.slots.get(0)?.mission ?? null), only ? null : 8);
   });
   await step('un edificio sube de nivel', async () => { await p.evaluate(() => { const g = ares.Sim.create('facil'), b = g.add('solar', 13, 17, true); g.s.res.metal = g.s.res.parts = 60; ares.start(g.s, 1); ares.view.goal.set(0, 0, 7); }); await p.waitForTimeout(900); const at = await p.evaluate(() => { const b = ares.sim.s.buildings.find(b => b.type === 'solar'), v = ares.view.b.get(b.id).g.position.clone().project(ares.view.cam); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }); await p.touchscreen.tap(...at); await p.waitForSelector('[data-a=lvup]'); await p.evaluate(() => document.querySelector('[data-a=lvup]').click()); await p.waitForFunction(() => ares.sim.s.buildings.find(b => b.type === 'solar').lv === 2); });
+  }
+  if (part('verde')) {
+  await step('Marte verde: del final a la primera lluvia y al planeta verde', async () => {
+    await p.evaluate(() => { const g = ares.Sim.create('facil', true), s = g.s; s.hero.f.lander = 1; s.hero.f.madre = 'ally'; s.mission = 23; g.add('ship', 8, 9, true); ares.start(s, 1); ares.sim.launch('stay'); }); await p.waitForFunction(() => ares.view.fly?.t > 1.2); await p.touchscreen.tap(200, 400); await p.click('[data-m=stay]'); await p.waitForFunction(() => ares.sim.s.terra && document.querySelector('#mission .tb'));
+    await p.evaluate(() => { const s = ares.sim.s, T = s.terra; Object.assign(T, { heat: 50, water: 50, air: 50, life: 50 }); s.next = { type: 'rain', at: s.t }; for (const k in s.res) s.res[k] = 60; ares.adv.h.nodes = []; ares.adv.x = 0; ares.adv.z = 31; s.nextEvent = s.nextAsk = s.nextPod = s.t + 900; }); await p.click('[data-m=ok]'); await p.waitForFunction(() => ares.view.gr.wet > .2 && ares.view.gr.water.visible && ares.view.gr.im.pine.count > 0);
+    const n = await p.evaluate(() => ares.sim.s.terra.trees.length); await p.evaluate(() => { ares.adv.foes = []; }); await p.keyboard.down('e'); await p.waitForFunction(n => ares.sim.s.terra.trees.length > n, n); await p.keyboard.up('e');
+    await p.click('[data-p=build]'); await p.click('[data-cat=Verde]'); await p.waitForSelector('.card:has-text("Fábrica de calor")'); await p.click('[data-a=close]');
+    await p.evaluate(() => { const T = ares.sim.s.terra; ares.sim.s.mission = ares.sim.goals.length - 1; Object.assign(T, { heat: 100, water: 100, air: 100, life: 100 }); }); await p.waitForFunction(() => ares.view.tour); await p.waitForTimeout(1500); await p.touchscreen.tap(200, 400); await p.click('[data-m=ok]'); await p.waitForFunction(() => ares.sim.s.terra.done && ares.view.av.free === 2); await p.click('[data-p=menu]'); await p.click('[data-a=quit]'); await p.waitForFunction(() => ares.sim.s.terra?.done);
+  });
+  await step('el reto del día empieza con sus reglas', async () => { await p.click('[data-a=grieta]'); await p.click('[data-m=day]'); await p.click('[data-m=go]'); await p.waitForFunction(() => ares.adv?.run?.day && ares.adv.run.mod && Object.keys(ares.adv.run.pk).length === 2); });
   }
   assert.deepEqual(errs, []); console.log('todo bien');
 } catch (e) { console.error(e, errs); process.exitCode = 1; } finally { await b.close(); srv.close(); }

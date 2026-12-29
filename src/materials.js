@@ -49,7 +49,7 @@ const decals = () => canvas(1024, 512, x => {
 const cells = () => canvas(256, 384, x => { x.fillStyle = '#c9d2dc'; x.fillRect(0, 0, 256, 384); for (let j = 0; j < 6; j++) for (let i = 0; i < 4; i++) { const a = i * 64 + 2, b = j * 64 + 2, g = x.createLinearGradient(a, b, a + 60, b + 60), n = L(i, j, 8, 4) * 12; g.addColorStop(0, `hsl(${216 + n},70%,${19 + n * .5}%)`); g.addColorStop(1, `hsl(${222 + n},72%,11%)`); x.fillStyle = g; x.beginPath(); x.roundRect(a, b, 60, 60, 9); x.fill(); x.fillStyle = '#8fa6c455'; for (let q = 1; q < 3; q++) x.fillRect(a, b + q * 20, 60, 1.5); for (let q = 1; q < 10; q++) { x.fillStyle = '#8fa6c422'; x.fillRect(a + q * 6, b, 1, 60); } } });
 
 // ---------- Materiales
-export const G = { em: { value: [0, .2, 1.2, 2.2, 1.8] }, dustC: { value: new THREE.Color(0xc06a42) }, dustA: { value: 1 } }; // em: ventanas, luces de servicio, ojos, energía
+export const G = { em: { value: [0, .2, 1.2, 2.2, 1.8] }, dustC: { value: new THREE.Color(0xc06a42) }, dustA: { value: 1 }, terra: { value: new THREE.Vector4() }, time: { value: 0 } }; // em: ventanas, luces de servicio, ojos, energía
 const DET = `vec4 detS(sampler2D t,vec3 p,vec3 n,out vec3 dn){vec3 w=pow(abs(n),vec3(6.));w/=w.x+w.y+w.z;vec4 a=texture2D(t,p.zy),b=texture2D(t,p.xz),c=texture2D(t,p.xy);a.xy=a.xy*2.-1.;b.xy=b.xy*2.-1.;c.xy=c.xy*2.-1.;dn=vec3(0.,a.y,a.x)*w.x+vec3(b.x,0.,b.y)*w.y+vec3(c.x,c.y,0.)*w.z;return a*w.x+b*w.y+c*w.z;}\n`;
 export function patch(m, o) { // añade detalle, relieve, suciedad y polvo a un material estándar
   const key = JSON.stringify([o.tex, o.uber, o.world, o.glow, o.scale, o.bump, o.lo, o.hi, o.dust]);
@@ -72,7 +72,8 @@ export const U = {
   hull: [0xe6dfd5, .5, .05, 1], grey: [0x86828a, .5, .4, 1], dark: [0x2a272c, .55, .45, .8], red: [0xc9411f, .45, .1, .9], blue: [0x2b6cab, .4, .2, .9], metal: [0xb4b3b8, .3, .92, .5], copper: [0xc4743c, .36, .85, .5], gold: [0xd6a243, .3, .9, .4], lime: [0xa9c94a, .5, .1, .8],
   foe: [0x3a3843, .38, .75, 1], foe2: [0x862a1a, .42, .35, .9], wood: [0x6d8290, .5, .4, 1], leaf: [0x4a8f3a, .8, 0, 0], leaf2: [0x86b843, .8, 0, 0], leaf3: [0x2f6a35, .85, 0, 0], fruit: [0xd8402a, .4, 0, 0], soil: [0x3d2419, 1, 0, .2], ore: [0x37303a, .4, .55, .9], rust: [0x8a4a2c, .8, .3, 1],
   suit: [0xeae4db, .75, 0, .12], suit2: [0x4a464d, .8, .05, .1], visor: [0xe2a040, .07, 1, 0], teal: [0x3fa7a0, .5, .1, .8], tyre: [0x1d1b1e, .95, 0, .5], pad: [0x8b7468, .9, 0, .9], basalt: [0x25222b, .35, .5, 1],
-  win: [0xffbf80, .1, .1, 0, 1], cyan: [0x59d2ff, .3, 0, 0, 2], eye: [0xff3517, .3, 0, 0, 3], glow: [0x4fdcff, .25, 0, 0, 4], lamp: [0xfff0d2, .3, 0, 0, 1], amber: [0xffa23a, .3, 0, 0, 2], heal: [0x6dffa8, .3, 0, 0, 4],
+  skin1: [0xd9a07a, .7, 0, 0], skin2: [0x8a5a3c, .7, 0, 0], skin3: [0xf0c4a2, .7, 0, 0], hair1: [0x2a1a14, .8, 0, 0], hair2: [0x6b3d1e, .8, 0, 0], hair3: [0x17151a, .8, 0, 0], hair4: [0xb8742f, .8, 0, 0],
+  win: [0xffbf80, .1, .1, 0, 1], cyan: [0x59d2ff, .3, 0, 0, 2], eye: [0xff3517, .3, 0, 0, 3], glow: [0x4fdcff, .25, 0, 0, 4], violet: [0xb98aff, .25, 0, 0, 4], lamp: [0xfff0d2, .3, 0, 0, 1], amber: [0xffa23a, .3, 0, 0, 2], heal: [0x6dffa8, .3, 0, 0, 4],
 };
 export const M = {}; // materiales aparte del único
 export function initMaterials() {
@@ -98,16 +99,20 @@ export function initMaterials() {
 export function groundMat() { // arena con ondas, manchas de basalto y roca en las pendientes
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .96, envMapIntensity: .45 });
   m.onBeforeCompile = s => {
-    s.uniforms.uS = { value: tex('sand') }; s.uniforms.uR = { value: tex('rock') };
+    s.uniforms.uTe = G.terra; s.uniforms.uS = { value: tex('sand') }; s.uniforms.uR = { value: tex('rock') };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW,vN2;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=position;vN2=normal;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW,vN2;uniform sampler2D uS,uR;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW,vN2;uniform sampler2D uS,uR;uniform vec4 uTe;float gn;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec2 p=vW.xz;float sl=1.-normalize(vN2).y,dist=length(vViewPosition),near=1.-smoothstep(18.,85.,dist);
         vec4 a=texture2D(uS,p*.075),b=texture2D(uS,p.yx*.27+.37),c=texture2D(uS,p*.0131+.1),r=texture2D(uR,p*.07),r2=texture2D(uR,vec2(p.x+p.y,vW.y*1.6)*.09);r=mix(r,r2,smoothstep(.1,.35,sl));
         float rk=smoothstep(.07,.24,sl+(r.z-.5)*.12);
         vec3 sand=diffuseColor.rgb*mix(.74,1.2,a.z)*mix(1.,mix(.82,1.16,b.z),near)*mix(.72,1.26,c.z);sand=mix(sand,sand*vec3(.62,.5,.5),smoothstep(.62,.78,c.z*.6+a.z*.4)*.55);sand*=1.-b.w*near*.28;
         vec3 rock=diffuseColor.rgb*vec3(.74,.6,.56)*mix(.42,1.35,r.z);diffuseColor.rgb=mix(sand,rock,rk);
-        vec2 nn=mix(((a.xy-.5)*1.5+(b.xy-.5)*1.1*near)*(1.-rk*.6),(r.xy-.5)*2.6,rk);`)
+        gn=0.;if(uTe.w+uTe.z>.004){float ds=max(abs(p.x),abs(p.y)),pt=c.z*.55+a.z*.3+b.z*.15,far=smoothstep(34.,150.,ds);diffuseColor.rgb*=mix(vec3(1.),vec3(.74,.68,.64),uTe.z*.8);
+        gn=smoothstep(0.,.16,uTe.w*1.5-(1.-pt)*.75-far*.42*(1.-uTe.w)-sl*1.1+.12)*smoothstep(0.,.05,uTe.w)*(1.-smoothstep(.3,.5,sl)*.8);
+        vec3 gr=mix(mix(vec3(.13,.15,.035),vec3(.085,.17,.03),uTe.w),mix(vec3(.30,.27,.07),vec3(.23,.33,.065),uTe.w),clamp(b.z*.6+c.z*.6-.15,0.,1.))*mix(.8,1.15,a.z);diffuseColor.rgb=mix(diffuseColor.rgb,gr,gn*.94);
+        float sn=smoothstep(30.,44.,vW.y+(a.z-.5)*16.)*smoothstep(.2,.8,uTe.z)*(1.-smoothstep(.3,.6,sl));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.9,.95),sn);}
+        vec2 nn=mix(((a.xy-.5)*1.5+(b.xy-.5)*1.1*near)*(1.-rk*.6),(r.xy-.5)*2.6,rk)*(1.-gn*.45);`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize(normal+(viewMatrix*vec4(nn.x,0.,nn.y,0.)).xyz*mix(.35,.85,1.-smoothstep(30.,150.,dist)));');
   };
   m.customProgramCacheKey = () => 'ground'; return m;
@@ -117,5 +122,5 @@ export function makeEnvs(r) {
   const pm = new THREE.PMREMGenerator(r), u = { t: { value: new THREE.Color() }, h: { value: new THREE.Color() }, g: { value: new THREE.Color() }, s: { value: new THREE.Color() }, d: { value: new THREE.Vector3() } }, sc = new THREE.Scene();
   const m = new THREE.Mesh(new THREE.SphereGeometry(20, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: u, vertexShader: 'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform vec3 t,h,g,s,d;varying vec3 p;void main(){vec3 n=normalize(p);vec3 c=n.y>0.?mix(h,t,pow(n.y,.5)):mix(h*.7,g,pow(-n.y,.35));float k=max(dot(n,normalize(d)),0.);c+=s*(pow(k,200.)*8.+pow(k,8.)*.4);gl_FragColor=vec4(c,1.);}' })); sc.add(m);
   const mk = (t, h, g, s, d) => { u.t.value.set(t); u.h.value.set(h); u.g.value.set(g); u.s.value.set(s); u.d.value.set(...d); return pm.fromScene(sc, .015).texture; };
-  const e = { day: mk(0x9a6a56, 0xf2c8a2, 0x9c4f30, 0xfff0d8, [.4, .8, .45]), dusk: mk(0x3b3658, 0xb98a88, 0x5a2c24, 0xa8d4ff, [-.8, .25, .45]), night: mk(0x0b1026, 0x27243c, 0x140c12, 0x6f86c8, [-.4, .8, -.45]), cave: mk(0x3a4250, 0x59626e, 0x1a1618, 0xffe6c4, [.2, .9, .3]) }; pm.dispose(); return e;
+  const e = { dayb: mk(0x3f78bc, 0xcbe0ee, 0x55663a, 0xfff6e6, [.4, .8, .45]), day: mk(0x9a6a56, 0xf2c8a2, 0x9c4f30, 0xfff0d8, [.4, .8, .45]), dusk: mk(0x3b3658, 0xb98a88, 0x5a2c24, 0xa8d4ff, [-.8, .25, .45]), night: mk(0x0b1026, 0x27243c, 0x140c12, 0x6f86c8, [-.4, .8, -.45]), cave: mk(0x3a4250, 0x59626e, 0x1a1618, 0xffe6c4, [.2, .9, .3]) }; pm.dispose(); return e;
 }

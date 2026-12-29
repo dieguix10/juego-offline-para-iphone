@@ -11,13 +11,22 @@ export const POIS = { // d: mazmorra a la que lleva
 const PL = Object.values(POIS);
 // Cráteres repartidos lejos de la base y de los lugares importantes: [x, z, radio]
 const CR = [[52, 26, 12], [-44, -38, 10], [8, 62, 13], [-24, 84, 11], [62, -58, 14], [-86, -34, 12], [98, 18, 13], [-60, 78, 9], [38, 98, 10], [-28, -66, 9], [104, -84, 14], [-108, 62, 13], [84, -8, 7], [-46, 4, 6]];
-export function height(x, z) {
+function raw(x, z) {
   const d = Math.pow(x ** 4 + z ** 4, .25), r = clamp((d - 31) / 34, 0, 1), rim = Math.sin(clamp((d - 31) / 30, 0, 1) * Math.PI);
   let h = r * r * 13 * noise(x * .035 + 9, z * .035) + rim * 5 * noise(x * .09, z * .09 + 4) + r * 3 * noise(x * .22, z * .22) - (d > 95 ? (d - 95) * .02 : 0);
   for (const [a, b, r] of CR) { const q = Math.hypot(x - a, z - b) / r; if (q < 1.7) h += q < 1 ? (q * q * 1.35 - 1) * r * .2 : (1 - (q - 1) / .7) ** 2 * r * .07; }
   for (const p of PL) { const q = Math.hypot(x - p.x, z - p.z); if (q < 20) { const k = clamp((q - 8) / 12, 0, 1); h = lerp(3, h, k * k * (3 - 2 * k)); } }
   return h;
 }
+// Cuencas: los cráteres y dos hondonadas junto a la base tienen el borde nivelado, para que el agua no se salga cuando el hielo se funda. b es el fondo y h el nivel máximo
+export const LAKES = [...CR, [39, -2, 6.5], [-18, 42, 8]].map(([x, z, r]) => { let h = 0; for (let i = 0; i < 24; i++) h += raw(x + Math.cos(i / 24 * 6.283) * r, z + Math.sin(i / 24 * 6.283) * r) / 24; const deep = Math.min(2.9, .9 + r * .17); return { x, z, r, h, b: h - deep }; });
+export function height(x, z) {
+  let h = raw(x, z);
+  for (const l of LAKES) { const dx = x - l.x, dz = z - l.z, m = l.r * 1.6; if (dx > m || dx < -m || dz > m || dz < -m) continue; const q = Math.hypot(dx, dz) / l.r; const e = l.h + .3; if (q < 1) h = e - (1 - q * q) * (e - l.b); else if (q < 1.6) { const k = (q - 1) / .6; h = lerp(e, h, k * k * (3 - 2 * k)); } }
+  return h;
+}
+export const level = (l, f) => l.b - .1 + (l.h - l.b + .1) * clamp(f, 0, 1);
+export const waterAt = (x, z, f) => { if (f > 0) for (const l of LAKES) if (Math.hypot(x - l.x, z - l.z) < l.r * 1.05) { const y = level(l, f); if (y > height(x, z)) return y; } return -99; };
 // Lo que se ve a lo lejos, fuera de la zona jugable: sierras y mesetas
 export function vista(x, z) {
   const d = Math.hypot(x, z), h = height(x, z); if (d < 132) return h; const k = clamp((d - 132) / 130, 0, 1), r = (a, b, s) => 1 - Math.abs(2 * noise(a * s + 31, b * s + 7) - 1);

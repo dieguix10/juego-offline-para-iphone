@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Kit, personModel, sub } from './models.js';
 import { FOES } from './hero.js';
-import { blades } from './rift.js';
+import { WAYS, blades, mod } from './rift.js';
 import { rockGeo } from './view.js';
 const PI = Math.PI, H = PI / 2, ring = (n, f) => { for (let i = 0; i < n; i++) f(i / n * PI * 2, i); }, hot = (c, k = 3) => new THREE.Color(c).multiplyScalar(k), rnd = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const RFM = {
@@ -40,6 +40,12 @@ export const DOWN = () => { // compuerta hacia la planta siguiente
   const g = new Kit().cyl('basalt', 1.7, 1.85, .16, 28, 0, .06, 0).tor('metal', 1.45, .1, 0, .16, 0, H).out(); ring(4, a => { const p = new Kit().box('foe', .3, .9, .3, 0, .45, 0).box('foe2', .36, .16, .36, 0, .9, 0).out(); p.position.set(Math.cos(a + .78) * 1.75, 0, Math.sin(a + .78) * 1.75); g.add(p); });
   sub(g, 'shut', new Kit().cyl('dark', 1.36, 1.36, .1, 28, 0, .14, 0).box('eye', 2.4, .05, .1, 0, .2, 0).box('eye', .1, .05, 2.4, 0, .2, 0).tor('eye', 1.3, .035, 0, .2, 0, H), 0, 0, 0); sub(g, 'open', new Kit().cyl('glow', 1.36, 1.36, .04, 28, 0, .14, 0).tor('gold', .9, .05, 0, .2, 0, H).tor('gold', .45, .04, 0, .24, 0, H), 0, 0, 0); return g;
 };
+export const ALTAR = () => { const k = new Kit().cyl('basalt', 1, 1.15, .2, 8, 0, .1, 0).lathe('foe', [[.5, .2], [.34, .4], [.26, .8], [.46, 1.02], [.5, 1.1], [0, 1.1]], 8).tor('gold', .47, .035, 0, 1.08, 0, H).tor('gold', .9, .03, 0, .21, 0, H); ring(4, a => k.cone('foe2', .1, .7, 5, Math.cos(a) * .85, .5, Math.sin(a) * .85, Math.sin(a) * -.25, 0, Math.cos(a) * .25)); const g = k.out(); sub(g, 'gem', new Kit().put('violet', new THREE.OctahedronGeometry(.3), 0, 0, 0, 0, 0, 0, .8, 1.3, .8).tor('gold', .46, .02, 0, 0, 0, H + .3), 0, 1.75, 0); return g; };
+export function sign(way) { // cartel que flota sobre cada compuerta
+  const W = WAYS[way], c = document.createElement('canvas'); c.width = 256; c.height = 96; const x = c.getContext('2d'), h = '#' + W.c.toString(16).padStart(6, '0'); x.font = '600 46px "Barlow Semi Condensed", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; const w = x.measureText(W.n).width + 54; x.fillStyle = '#150b0de0'; x.beginPath(); x.roundRect(128 - w / 2, 12, w, 66, 20); x.fill(); x.beginPath(); x.moveTo(116, 77); x.lineTo(140, 77); x.lineTo(128, 92); x.fill(); x.fillStyle = h; x.fillText(W.n, 128, 47);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false })); s.scale.set(2.3, .8625, 1); s.position.y = 2; s.renderOrder = 11; s.material.userData.own = 1; return s;
+}
+export const halo = way => { const m = new THREE.Mesh(new THREE.CylinderGeometry(1.36, 1.36, 2.6, 28, 1, true).translate(0, 1.4, 0), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { c: { value: new THREE.Color(WAYS[way].c) } }, vertexShader: 'varying float h;void main(){h=position.y/2.7;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform vec3 c;varying float h;void main(){gl_FragColor=vec4(c*pow(1.-h,2.2)*.4,1.);}' })), d = new THREE.Mesh(DISC, flat(hot(WAYS[way].c, .8), .6)), g = new THREE.Group(); d.scale.setScalar(1.33); d.position.y = .2; g.add(m, d); return g; };
 export const VENT = () => { const k = new Kit().cyl('dark', .95, 1, .06, 20, 0, .03, 0).tor('metal', .92, .07, 0, .06, 0, H).cyl('amber', .8, .8, .02, 20, 0, .055, 0); for (let i = -2; i < 3; i++) k.box('foe', .1, .05, 1.6 - Math.abs(i) * .3, i * .3, .09, 0); return k.out(); };
 
 const DISC = new THREE.CircleGeometry(1, 40).rotateX(-H), EDGE = new THREE.RingGeometry(.94, 1, 56).rotateX(-H), LINE = new THREE.BoxGeometry(.05, .05, 1).translate(0, 0, .5), BLADE = (() => { const s = new THREE.Shape(); s.moveTo(-.5, 0); s.quadraticCurveTo(0, .55, .55, .1); s.quadraticCurveTo(0, .25, -.5, 0); return new THREE.ExtrudeGeometry(s, { depth: .05, bevelEnabled: false }).rotateX(-H).scale(1.3, 1, 1.3); })();
@@ -76,15 +82,16 @@ export class RiftView {
   }
   foe(o, e, dt, T) { // movimiento propio de las máquinas nuevas y brillo de las élites
     if (e.el && !o.el) { const c = EL[e.el]; o.el = new THREE.Mesh(EDGE, flat(hot(c, 2), .9)); o.el.scale.setScalar(FOES[e.k].r * 1.7 + .35); o.el.position.y = .1 - (FOES[e.k].fly || 0); o.add(o.el); o.scale.multiplyScalar(1.25); }
-    if (e.k === 'mite') o.position.y += Math.abs(Math.sin(T * 13 + e.id)) * .1 * (e.mv || 0); if (e.k === 'nest') { const s = 1 + Math.sin(T * 3 + e.id) * .03; o.scale.set(s, 2 - s, s); } if (e.k === 'lancer' && e.lt > 0) o.rotation.y = e.la;
+    const big = mod(this.av.adv.run).big; if (big && !o.big) { o.big = 1; o.scale.multiplyScalar(big); } if (e.k === 'mite') o.position.y += Math.abs(Math.sin(T * 13 + e.id)) * .1 * (e.mv || 0); if (e.k === 'nest') { const s = (big || 1) * (1 + Math.sin(T * 3 + e.id) * .03); o.scale.set(s, 2 * (big || 1) - s, s); } if (e.k === 'lancer' && e.lt > 0) o.rotation.y = e.la;
     if (e.k === 'queen') { o.position.y += (e.h || 0); o.rotation.x = e.jt > 0 ? (e.jt > .5 ? -.25 : .2) : 0; }
     if (e.k === 'worm') { const u = e.up || 0, k = u * u * (3 - 2 * u); o.visible = u > .01; o.position.y = -8.6 + 6.6 * k; o.rotation.x = .12 * k + Math.sin(T * 1.6) * .06; o.rotation.z = Math.sin(T * 1.1) * .08; for (const q of o.parts) if (q.name[0] === 'j') q.rotation.z = -.35 - Math.sin(T * 5) * .16; if (u > .05 && u < .95 && Math.random() < dt * 40) this.v.puff(e.x + rnd(-1.6, 1.6), .3, e.z + rnd(-1.6, 1.6), 2, { s: .9, v: 3.4, up: 1.3, g: 6, life: 1 }); }
   }
   fx(f) {
     const v = this.v; if (f.k === 'spark' && f.d) this.num(f.x, this.y(f.x, f.z) + 1.5 + (f.h || .5), f.z, f.d, f.big); if (f.k === 'spark' && f.big) v.puff(f.x, this.y(f.x, f.z) + 1.2, f.z, 10, { c: 0xffd45a, a: 1, s: .22, v: 6, life: .4 });
     if (f.k === 'blast') { this.wave(f.x, f.z, f.r, f.c); v.puff(f.x, .6, f.z, 16, { c: f.c, a: 1, s: .5, v: f.r * 1.7, up: .5, life: .4 }); v.puff(f.x, .8, f.z, 1, { c: f.c, a: 1, s: f.r * 1.7, v: 0, life: .2 }); v.shake = Math.max(v.shake, .22); } if (f.k === 'slam' && f.r) this.wave(f.x, f.z, f.r, f.c ?? 0xff5a30, .5);
+    if (f.k === 'altar') { this.wave(f.x, f.z, 4, 0xc49aff, .7); v.puff(f.x, 1, f.z, 30, { c: 0xc49aff, a: 1, s: .3, v: 2.4, up: 2.6, life: 1 }); v.shake = Math.max(v.shake, .3); }
     if (f.k === 'laser') { const hi = this.y(...f.a) + 1.8; for (let i = 0; i < 1; i++) v.beam(new THREE.Vector3(f.a[0], hi, f.a[1]), new THREE.Vector3(f.b[0], .9 + this.y(...f.b), f.b[1]), i ? 0xffb09a : 0xff3a1c); } if (f.k === 'shield') this.wave(this.av.adv.x, this.av.adv.z, 1.9, 0x8adcff, .35);
     if (f.k === 'dig') v.puff(f.x + rnd(-.7, .7), .2, f.z + rnd(-.7, .7), 3, { s: .75, v: 2.2, up: 1, g: 5, life: .8 }); if (f.k === 'pop2') v.puff(f.x, 1.2, f.z, 10, { c: 0xff6a30, a: 1, s: .24, v: 2.4, life: .5 }); if (f.k === 'roar') { v.shake = Math.max(v.shake, .5); this.wave(f.x, f.z, 6, 0xffb27a, .6); }
-    if (f.k === 'clear' && !f.again && this.av.adv.d) { const i = this.av.adv.d.items.find(i => i.k === 'down'); if (i) { this.wave(i.x, i.z, 5, 0x8adcff, .8); v.puff(i.x, .4, i.z, 40, { c: 0x8adcff, a: 1, s: .3, v: 2, up: 3.4, life: 1.2 }); } }
+    if (f.k === 'clear' && !f.again && this.av.adv.d) { for (const i of this.av.adv.d.items) if (i.k === 'down') { const c = i.way ? WAYS[i.way].c : 0x8adcff; this.wave(i.x, i.z, 5, c, .8); v.puff(i.x, .4, i.z, 40, { c, a: 1, s: .3, v: 2, up: 3.4, life: 1.2 }); } }
   }
 }

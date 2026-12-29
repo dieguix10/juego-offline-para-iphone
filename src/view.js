@@ -7,6 +7,7 @@ import { height, vista, noise, hash, ROCKS, w2 } from './terrain.js';
 import { BOSS } from './hero.js';
 import { AdvView } from './advview.js';
 import { Post } from './post.js';
+import { GreenView } from './greenview.js';
 export { w2 };
 const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rnd = (a, b) => a + Math.random() * (b - a), ss = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 const KEYS = [ // hora, cielo alto, horizonte, luz, intensidad, ambiente
@@ -34,7 +35,7 @@ export class View {
     this.out = new THREE.Group(); this.scene.add(this.out); this.world = new THREE.Group(); this.out.add(this.world);
     this.sky(); this.ground(); this.particles(); this.decals();
     this.b = new Map(); this.p = new Map(); this.m = new Map(); this.trucks = []; this.beams = []; this.ray = new THREE.Raycaster();
-    this.addGhost(); this.av = new AdvView(this); this.person = false; this.k = 0; this.setQ(q); addEventListener('resize', () => this.resize());
+    this.addGhost(); this.gr = new GreenView(this); this.av = new AdvView(this); this.person = false; this.k = 0; this.setQ(q); addEventListener('resize', () => this.resize());
   }
   testHdr() { const r = this.r, gl = r.getContext(); try { if (!r.extensions.has('EXT_color_buffer_half_float') && !r.extensions.has('EXT_color_buffer_float')) return false; const t = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples: 4 }); while (gl.getError()); r.setRenderTarget(t); r.clear(); const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE && !gl.getError(); r.setRenderTarget(null); t.dispose(); return ok; } catch { return false; } }
   // Calidad: «auto» empieza alta y baja sola si el móvil no llega
@@ -46,14 +47,15 @@ export class View {
     if (avg > P.cap && this.lv > 0) { P.from = avg; P.prev = this.lv; this.level(this.lv - 1); P.skip = 30; }
   }
   resize() { const w = innerWidth, h = innerHeight, L = LEVELS[Math.max(0, this.lv)], d = Math.min(devicePixelRatio, L.dpr); this.r.setPixelRatio(d); this.r.setSize(w, h, false); if (L.post) this.post.size(Math.round(w * d), Math.round(h * d), L.ms); else this.post.free(); this.cam.aspect = w / h; this.cam.fov = w < h ? 50 : 38; this.cam.updateProjectionMatrix(); this.pu.H.value = h * d / (2 * Math.tan(this.cam.fov * Math.PI / 360)); }
+  sea(x, z) { return this.gr.sea(x, z); }
   sky() {
-    const f = v => ({ value: v }); this.skyU = { a: f(new THREE.Color()), b: f(new THREE.Color()), s: f(new THREE.Vector3(0, 1, 0)), g: f(new THREE.Color()), n: f(0), st: f(0), t: f(0) };
-    const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: this.skyU, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=gl_Position.w*.99999;}', fragmentShader: `uniform vec3 a,b,s,g;uniform float n,st,t;varying vec3 d;
+    const f = v => ({ value: v }); this.skyU = { a: f(new THREE.Color()), b: f(new THREE.Color()), s: f(new THREE.Vector3(0, 1, 0)), g: f(new THREE.Color()), n: f(0), st: f(0), t: f(0), cd: f(0) };
+    const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: this.skyU, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=gl_Position.w*.99999;}', fragmentShader: `uniform vec3 a,b,s,g;uniform float n,st,t,cd;varying vec3 d;
       float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+vec2(1.,1.)),f.x),f.y);}
       float fb(vec2 p){float v=0.,k=.5;for(int i=0;i<4;i++){v+=k*vn(p);p=p*2.03+17.;k*=.5;}return v;}
       void main(){vec3 v=normalize(d);float y=max(v.y,0.),k=max(dot(v,s),0.),cl=1.-st;vec3 c=mix(b,a,pow(y,.5));c+=g*(pow(k,5.)*.2+pow(k,48.)*.5)*(1.-st*.6);c+=g*smoothstep(.9988,.9993,k)*7.*cl;
-      vec2 q=v.xz/(v.y+.13);float w=smoothstep(.46,.82,fb(q*vec2(.8,2.3)+vec2(t*.008,3.)))*smoothstep(.03,.3,v.y)*cl;c=mix(c,b*1.2+g*(.06+pow(k,8.)*.5),w*.42*(1.-n*.75));
+      vec2 q=v.xz/(v.y+.13);float fq=fb(q*mix(vec2(.8,2.3),vec2(.9,1.2),cd)+vec2(t*.008,3.)),w=smoothstep(.46-cd*.02,.82-cd*.14,fq)*smoothstep(.03,.3,v.y)*cl;vec3 cw=mix(b*1.2,mix(b,vec3(1.),.45)*(.62+.6*smoothstep(.8,.45,fq)),cd);c=mix(c,cw+g*(.06+pow(k,8.)*.5),w*mix(.42,.86,cd)*(1.-n*.75));
       if(n>.01){float mw=pow(max(0.,1.-abs(dot(v,normalize(vec3(.55,.42,-.72)))*2.6)),2.);c+=n*cl*mw*(vec3(.10,.09,.17)*fb(v.xy*5.+v.z*4.)+vec3(.05,.035,.05))*smoothstep(0.,.35,v.y);}
       gl_FragColor=vec4(c,1.);` + FRAGEND });
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(500, 32, 20), m); this.dome.renderOrder = 2; this.dome.frustumCulled = false; this.out.add(this.dome);
@@ -105,7 +107,7 @@ export class View {
     this.ghost.visible = this.grid.visible = true; this.ghost.position.set(w2(x, n), 0, w2(z, n)); this.grid.material.uniforms.p.value.set(w2(x, n), w2(z, n)); this.gpad.scale.setScalar(n * 2.1); this.gm.color.set(ok ? 0x6fd8ff : 0xff4a30); this.holoU.c.value.set(ok ? 0x4fc3ff : 0xff3a20);
   }
   load(sim, adv) {
-    this.land(); this.sim = sim; this.adv = adv; this.cine = false; this.av.load(adv); this.person = !!adv; this.k = adv ? 1 : 0; this.hp = .43; if (adv) { this.yaw = .5; this.t.set(adv.x, 0, adv.z); } this.world.clear(); this.b.clear(); this.p.clear(); this.m.clear(); this.trucks = []; this.beams = []; this.select(null); this.setGhost(null); this.steps.count = this.tyres.count = this.sI = this.tI = 0; this.envK = null;
+    this.land(); this.tour = null; this.sim = sim; this.adv = adv; this.cine = false; this.av.load(adv); this.person = !!adv; this.k = adv ? 1 : 0; this.hp = .43; if (adv) { this.yaw = .5; this.t.set(adv.x, 0, adv.z); } this.world.clear(); this.b.clear(); this.p.clear(); this.m.clear(); this.trucks = []; this.beams = []; this.select(null); this.setGhost(null); this.steps.count = this.tyres.count = this.sI = this.tI = 0; this.envK = null;
     for (const d of sim.s.deposits) { const g = DEPOT(d.k, Math.floor(hash(d.x, d.z) * 3)); g.rotation.y = hash(d.z, d.x) * 6.3; g.position.set(w2(d.x), 0, w2(d.z)); this.world.add(g); g.userData.dep = d.x + ',' + d.z; }
     sim.s.buildings.forEach(b => this.addB(b)); this.repad(); for (const m of sim.s.meteors) this.addM(m);
     this.goal.set(0, 0, 0); this.gdist = 26;
@@ -148,7 +150,7 @@ export class View {
     this.fly = { t: 0, e, glow, end, done, yaw: this.yaw };
   }
   land() { const f = this.fly; if (!f) return; this.fly = null; f.e.parts.rocket.position.y = 0; f.e.parts.rocket.remove(f.glow); f.glow.material.dispose(); }
-  skip() { if (this.fly?.done && this.fly.t > 1) this.fly.t = 99; }
+  skip() { for (const f of [this.fly, this.tour]) if (f?.done && f.t > 1) f.t = 99; }
   flyStep(dt) {
     const f = this.fly, r = f.e.parts.rocket, p = f.e.g.position, t = f.t += dt, u = Math.max(0, t - 2.4), y = r.position.y = Math.min(400, u * u * 1.5), on = Math.min(1, t / 1.6);
     f.glow.scale.setScalar((2.2 + Math.random() * .8) * on * (1 + Math.min(2.5, u * .5))); this.shake = Math.max(0, .34 * on - u * .045);
@@ -156,6 +158,9 @@ export class View {
     const a = f.yaw + .25 + t * .035, d = 14 + Math.min(5, u * .8); this.cam.position.set(p.x + Math.sin(a) * d + rnd(-1, 1) * this.shake * .3, 2.1 + rnd(-1, 1) * this.shake * .3, p.z + Math.cos(a) * d); this.cam.lookAt(p.x, 2.6 + y * .97, p.z);
     if (t > 9.4 && f.done) { const g = f.done; f.done = null; g(); }
   }
+  // --- Marte verde: paseo por encima de la colonia cuando el planeta despierta
+  bloom(done) { this.tour = { t: 0, done, yaw: this.yaw }; }
+  tourStep(dt) { const f = this.tour, t = f.t += dt, k = ss(0, 9, t), a = f.yaw + t * .13, d = lerp(13, 46, k), y = lerp(2.4, 17, k * k); this.cam.position.set(Math.sin(a) * d, y, Math.cos(a) * d); this.cam.position.y = Math.max(y, height(this.cam.position.x, this.cam.position.z) + 2); this.cam.lookAt(0, lerp(4.5, 2, k), 0); if (Math.random() < dt * 30) this.puff(rnd(-20, 20), rnd(2, 9), rnd(-20, 20), 1, { c: [0xf6b8c4, 0xfbe3a0, 0xffffff][Math.floor(Math.random() * 3)], s: .16, v: .8, life: 4, o: .9, g: .15 }); if (t > 10.5 && f.done) { const g = f.done; f.done = null; this.tour = null; g(); } }
   select(id) { this.selId = id; }
   toGround(px, py) { this.ray.setFromCamera({ x: px / innerWidth * 2 - 1, y: -py / innerHeight * 2 + 1 }, this.cam); const r = this.ray.ray, t = -r.origin.y / r.direction.y; return t > 0 ? r.origin.clone().addScaledVector(r.direction, t) : null; }
   pick(px, py) {
@@ -168,7 +173,8 @@ export class View {
     const s = this.sim.s, seen = new Set(), night = hour < 5.5 || hour > 20.5;
     for (const p of s.people) {
       if (p.hero) continue; seen.add(p.id); let e = this.p.get(p.id);
-      if (!e) { const o = personModel(p.job), q = n => o.getObjectByName(n); o.scale.setScalar(1.08); o.position.set(rnd(-3, 3), 0, rnd(2, 4)); this.world.add(o); e = { o, wait: rnd(0, 4), to: o.position.clone(), leg: [q('leg-1'), q('leg1')], arm: [q('arm-1'), q('arm1')], ph: 0, d: 0 }; this.p.set(p.id, e); }
+      const fr = s.terra?.done ? 1 + p.id % 12 : 0; if (e && e.fr !== fr) { this.world.remove(e.o); this.p.delete(p.id); fr && this.puff(e.o.position.x, 1.2, e.o.position.z, 10, { c: 0xffe2a0, a: 1, s: .14, v: 1.6, g: 3 }); this.oldP = e.o.position; e = null; }
+      if (!e) { const o = personModel(p.job, fr), q = n => o.getObjectByName(n); o.scale.setScalar(1.08); o.position.set(rnd(-3, 3), 0, rnd(2, 4)); if (this.oldP) { o.position.copy(this.oldP); this.oldP = null; } this.world.add(o); e = { o, fr, wait: rnd(0, 4), to: o.position.clone(), leg: [q('leg-1'), q('leg1')], arm: [q('arm-1'), q('arm1')], ph: 0, d: 0 }; this.p.set(p.id, e); }
       e.o.visible = !p.away && !(e.inside && e.wait > 0); if (p.away) continue;
       e.wait -= dt; const q = e.o.position; let dx = e.to.x - q.x, dz = e.to.z - q.z, d = Math.hypot(dx, dz);
       if (d < .25) {
@@ -185,29 +191,31 @@ export class View {
   }
   env(dt, k, i) { // reflejos: cambia de cielo con un fundido
     if (!this.envK) { this.envK = k; this.ef = 1; this.envA = null; } if (this.envK !== k) { this.ef -= dt * 1.2; if (this.ef <= 0) { this.envK = k; this.ef = 0; } } else this.ef = Math.min(1, this.ef + dt * 1.2);
-    const e = this.envs[this.envK], v = i * this.ef; for (const q of [...Object.values(M), this.gmat]) { if (q.envMap !== e) { const first = !q.envMap; q.envMap = e; if (first) q.needsUpdate = true; } q.envMapIntensity = (q.userData.ei ?? 1) * v; }
+    const e = this.envs[this.envK], v = i * this.ef; for (const q of [...Object.values(M), this.gmat, this.gr.mat]) { if (q.envMap !== e) { const first = !q.envMap; q.envMap = e; if (first) q.needsUpdate = true; } q.envMapIntensity = (q.userData.ei ?? 1) * v; }
   }
   frame(dt, speed) {
     const sim = this.sim; this.time += dt; const T = this.time, adt = dt * Math.min(speed, 3); if (!sim) return; this.measure(); const s = sim.s, h = sim.hour, W = s.weather?.type;
     // cámara: desde arriba, detrás del personaje o de cine en la portada
     const A = this.adv, per = A && this.person && !this.gt; this.k = lerp(this.k, per ? 1 : 0, 1 - Math.exp(-dt * 6)); if (A?.d !== this.lastD) { this.lastD = A?.d; if (A) this.t.set(A.x, 0, A.z); }
-    if (per) { V.set(A.x + Math.sin(A.ang) * (A.driving ? 2.5 : .6), A.d ? 0 : height(A.x, A.z), A.z + Math.cos(A.ang) * (A.driving ? 2.5 : .6)); this.t.lerp(V, 1 - Math.exp(-dt * 9)); } else { this.goal.y = 0; this.t.lerp(this.goal, 1 - Math.exp(-dt * 10)); }
+    if (per) { V.set(A.x + Math.sin(A.ang) * (A.driving ? 2.5 : .6), A.d ? 0 : Math.max(height(A.x, A.z), this.sea(A.x, A.z) - .75), A.z + Math.cos(A.ang) * (A.driving ? 2.5 : .6)); this.t.lerp(V, 1 - Math.exp(-dt * 9)); } else { this.goal.y = 0; this.t.lerp(this.goal, 1 - Math.exp(-dt * 10)); }
     const fight = per && !A.d && A.foes.some(e => Math.hypot(e.x - A.x, e.z - A.z) < 16), near = A?.d ? A.foes.some(e => BOSS[e.k] && e.on) ? 19.5 : 15 : A?.driving ? 19 : fight ? 15.5 : 13; this.fp = lerp(this.fp ?? 0, fight ? .14 : 0, 1 - Math.exp(-dt * 2)); this.dist = lerp(this.dist, per ? near : this.gdist, 1 - Math.exp(-dt * 5)); if (this.cine) { this.yaw = 1.97 + Math.sin(T * .09) * .1; const y = 1.97, q = this.dist * .53; this.star.position.set(this.t.x + Math.sin(y) * q + Math.cos(y) * 1.5, Math.sin(T * 1.8) * .006, this.t.z + Math.cos(y) * q - Math.sin(y) * 1.5); this.star.rotation.y = y + Math.PI + .22; } const pit = this.cine ? .1 : lerp(clamp(.42 + this.dist * .013, .5, 1.05), A?.d ? 1 : this.hp + this.fp, this.k), cp = Math.cos(pit), sh = this.shake = Math.max(0, this.shake - dt * 1.5);
-    this.cam.position.set(this.t.x + Math.sin(this.yaw) * cp * this.dist + rnd(-sh, sh) * .4, this.t.y + Math.sin(pit) * this.dist, this.t.z + Math.cos(this.yaw) * cp * this.dist + rnd(-sh, sh) * .4); if (per && !A.d) this.cam.position.y = Math.max(this.cam.position.y, height(this.cam.position.x, this.cam.position.z) + 1.5); this.cam.lookAt(this.t.x, this.t.y + (this.cine ? 3.1 : .5 + this.k * (A?.d ? .8 : 1.75)), this.t.z);
-    if (this.fly) this.flyStep(dt);
+    this.cam.position.set(this.t.x + Math.sin(this.yaw) * cp * this.dist + rnd(-sh, sh) * .4, this.t.y + Math.sin(pit) * this.dist, this.t.z + Math.cos(this.yaw) * cp * this.dist + rnd(-sh, sh) * .4); if (per && !A.d) this.cam.position.y = Math.max(this.cam.position.y, Math.max(height(this.cam.position.x, this.cam.position.z), this.sea(this.cam.position.x, this.cam.position.z)) + 1.5); this.cam.lookAt(this.t.x, this.t.y + (this.cine ? 3.1 : .5 + this.k * (A?.d ? .8 : 1.75)), this.t.z);
+    if (this.fly) this.flyStep(dt); if (this.tour) this.tourStep(dt);
     // cielo y luz
     let i = 0; while (KEYS[i + 1][0] < h) i++; const a = KEYS[i], b = KEYS[i + 1], f = (h - a[0]) / (b[0] - a[0]); this.storm = lerp(this.storm ?? 0, W === 'dust' ? 1 : 0, dt * .5);
     const st = this.storm, u = this.skyU, day = clamp(sim.sun * 3, 0, 1), D = A?.d; u.a.value.set(a[1]).lerp(c2.set(b[1]), f); u.b.value.set(a[2]).lerp(c2.set(b[2]), f); const sc = c2.set(0xb0603a).multiplyScalar(.16 + day * .7); u.a.value.lerp(sc, st * .88); u.b.value.lerp(sc, st * .92);
+    const TR = G.terra.value, wet = this.gr.wet || 0, blu = TR.y * (1 - st); if (blu > .01) { const dl = .1 + day * .9; u.a.value.lerp(c2.set(0x3f7fc6).multiplyScalar(dl), blu * (.35 + day * .6)); u.b.value.lerp(c2.set(0xc4dcea).multiplyScalar(dl), blu * (.15 + day * .7)); } if (wet > .01) { const g = .16 + day * .6; u.a.value.lerp(c2.set(0x6b7886).multiplyScalar(g), wet * .85); u.b.value.lerp(c2.set(0xa3b0ba).multiplyScalar(g), wet * .85); } u.cd.value = clamp(Math.max(TR.y * .55 + TR.z * .45, wet), 0, 1);
     if (W === 'cold') u.b.value.lerp(c2.set(0x9cc4dd).multiplyScalar(.25 + day * .6), .5);
-    this.scene.fog.color.copy(u.b.value); this.scene.fog.near = lerp(34, 6, st); this.scene.fog.far = lerp(330, 78, st);
+    this.scene.fog.color.copy(u.b.value); this.scene.fog.near = lerp(34, 6, st) - wet * 16; this.scene.fog.far = lerp(330 + blu * 90, 78, st) - wet * 190;
     const ang = (h - 6) / 12 * Math.PI, isDay = h > 5.8 && h < 18.2; V.set(Math.cos(ang), Math.sin(ang) * .92, .42).normalize(); const real = V2.copy(V); if (isDay) V.y = Math.max(V.y, .13); else V.set(-.4, .8, -.45); V.normalize(); u.s.value.copy(isDay ? real.setY(Math.max(real.y, .015)).normalize() : V); u.g.value.set(a[3]).lerp(c2.set(b[3]), f).multiplyScalar(isDay ? 1 : 0);
-    this.sun.color.set(a[3]).lerp(c2.set(b[3]), f); this.flash = Math.max(0, (this.flash || 0) - dt * .4); this.sun.intensity = lerp(a[4], b[4], f) * (1 - st * .72) * (isDay ? ss(5.8, 6.3, h) * ss(18.2, 17.7, h) * .8 + .2 : 1) + this.flash * 8; this.hemi.intensity = lerp(a[5], b[5], f) * (1 + st * .4); this.hemi.color.copy(u.b.value).lerp(c2.set(0xffffff), .3); this.hemi.groundColor.set(0x8a4a34);
+    this.sun.color.set(a[3]).lerp(c2.set(b[3]), f); this.flash = Math.max(0, (this.flash || 0) - dt * .4); this.sun.intensity = lerp(a[4], b[4], f) * (1 - st * .72) * (1 - wet * .62) * (isDay ? ss(5.8, 6.3, h) * ss(18.2, 17.7, h) * .8 + .2 : 1) + this.flash * 8; this.hemi.intensity = lerp(a[5], b[5], f) * (1 + st * .4); this.hemi.color.copy(u.b.value).lerp(c2.set(0xffffff), .3); this.hemi.groundColor.set(0x8a4a34).lerp(c2.set(0x5c6b35), TR.w * .8);
     this.pu.L.value.copy(this.sun.color).multiplyScalar(this.sun.intensity * .095).add(c2.copy(this.hemi.color).multiplyScalar(this.hemi.intensity * .22));
     const sr = clamp(this.dist * .85, 14, 42), S = this.sun.shadow; if (Math.abs((this.sr || 0) - sr) > 2) { this.sr = sr; const c = S.camera; c.left = c.bottom = -sr; c.right = c.top = sr; c.near = 5; c.far = 170; c.updateProjectionMatrix(); }
     { const px = 2 * this.sr / S.mapSize.x * 4, X = c3.crossVectors(UP, V).normalize(), Y = c4.crossVectors(V, X), tx = this.t.dot(X), ty = this.t.dot(Y); this.sun.target.position.copy(this.t).addScaledVector(X, Math.round(tx / px) * px - tx).addScaledVector(Y, Math.round(ty / px) * px - ty); } // sin temblor en las sombras
-    this.sun.position.copy(V).multiplyScalar(80).add(this.sun.target.position); for (const o of [this.dome, this.stars, this.moons]) o.position.copy(this.cam.position); const ni = 1 - clamp(sim.sun * 4 + (isDay ? .3 : 0), 0, 1); u.n.value = ni; u.st.value = st; u.t.value = T; this.starU.o.value = ni * (1 - st); this.starU.t.value = T; this.starU.d.value = this.r.getPixelRatio(); this.stars.visible = ni > .02; this.moonU.o.value = (.16 + ni * .84) * (1 - st); this.ni = ni; this.dust.visible = !D; G.dustC.value.set(0xc4724a).multiplyScalar(1); G.dustA.value = D ? .35 : 1 + st * .5;
-    if (D) { const k = { azul: 0x6fb8e0, roja: 0xe08060, faro: 0x7fc4e8 }[D.look || D.key] ?? 0xb4bccb; this.scene.fog.color.set(0x0b0709); this.scene.fog.near = 13; this.scene.fog.far = 34; this.sun.intensity = .35; this.sun.color.set(k); this.hemi.intensity = .5; this.hemi.color.set(k); this.hemi.groundColor.set(0x1c1416); this.pu.L.value.set(k).multiplyScalar(.5); } this.r.setClearColor(D ? 0x0b0709 : 0, 1);
-    this.env(dt, D ? 'cave' : h > 7.2 && h < 16.9 ? 'day' : h > 5.4 && h < 19 ? 'dusk' : 'night', D ? .4 : (.75 + ni * .35) * (1 - st * .35)); const E = G.em.value, dk = s.dark ? .06 : 1; E[1] = D ? 2.2 : (.12 + ni * 3.1) * dk; E[2] = (1.3 + ni * 1.4) * dk; E[4] = 2.2 + Math.sin(T * 1.7) * .4;
+    this.sun.position.copy(V).multiplyScalar(80).add(this.sun.target.position); for (const o of [this.dome, this.stars, this.moons]) o.position.copy(this.cam.position); const ni = 1 - clamp(sim.sun * 4 + (isDay ? .3 : 0), 0, 1); u.n.value = ni; u.st.value = st; u.t.value = T; this.starU.o.value = ni * (1 - st); this.starU.t.value = T; this.starU.d.value = this.r.getPixelRatio(); this.stars.visible = ni > .02; this.moonU.o.value = (.16 + ni * .84) * (1 - st); this.ni = ni; this.dust.visible = !D; G.time.value = T; G.dustC.value.set(0xc4724a).lerp(c2.set(0x5f7a30), D ? 0 : TR.w * .85); G.dustA.value = D ? .35 : (1 + st * .5) * (1 - TR.w * .35);
+    if (D) { const k = { azul: 0x6fb8e0, roja: 0xe08060, faro: 0x7fc4e8 }[D.look || D.key] ?? 0xb4bccb; this.scene.fog.color.set(0x0b0709); this.scene.fog.near = 13; this.scene.fog.far = 34; this.sun.intensity = .35; this.sun.color.set(k); this.hemi.intensity = .5; this.hemi.color.set(k); this.hemi.groundColor.set(0x1c1416); this.pu.L.value.set(k).multiplyScalar(.5); if (this.av?.adv?.run?.mod === 'penumbra') { this.scene.fog.near = 9; this.scene.fog.far = 23; this.sun.intensity = .04; this.hemi.intensity = .1; } } this.r.setClearColor(D ? 0x0b0709 : 0, 1);
+    this.env(dt, D ? 'cave' : h > 7.2 && h < 16.9 ? TR.y > .5 ? 'dayb' : 'day' : h > 5.4 && h < 19 ? 'dusk' : 'night', D ? .4 : (.75 + ni * .35) * (1 - st * .35)); const E = G.em.value, dk = s.dark ? .06 : 1; E[1] = D ? 2.2 : (.12 + ni * 3.1) * dk; E[2] = (1.3 + ni * 1.4) * dk; E[4] = 2.2 + Math.sin(T * 1.7) * .4;
+    this.gr.frame(dt, D);
     // edificios
     let pk = Math.round(ni * 20) + '' + dk; for (const e of this.b.values()) {
       const B = e.b, on = B.prog >= 1 && B.on && B.hp >= 35 && (B.pw ?? 1) > .2; e.g.scale.set(1, B.prog < 1 ? .1 + .9 * B.prog : 1, 1); e.lit = on; pk += on ? 1 : 0; if ((B.lv || 1) !== e.lv) this.dress(e); if (e.sc && B.prog >= 1) { this.world.remove(e.sc); e.sc = null; }
@@ -215,7 +223,7 @@ export class View {
       if (B.prog < 1 && Math.random() < adt * 4) this.puff(e.g.position.x + rnd(-e.n, e.n), .2, e.g.position.z + rnd(-e.n, e.n), 1, { s: .5, v: .5, o: .5 });
       if (B.prog >= 1 && B.hp < 45) { if (Math.random() < adt * 5) this.puff(e.g.position.x, 1.2, e.g.position.z, 1, { c: 0x2c2224, s: .7, v: .45, up: 3.5, life: 2.4 }); if (Math.random() < adt * 2) this.puff(e.g.position.x + rnd(-.6, .6), 1, e.g.position.z + rnd(-.6, .6), 5, { c: 0xffc070, a: 1, s: .12, v: 2.4, g: 8, life: .5 }); }
       const P = e.parts, act = on && (B.eff ?? 1) > .02; if (P.sunhead) P.sunhead.rotation.z = lerp(P.sunhead.rotation.z, isDay ? clamp(Math.PI / 2 - ang, -1, 1) * -.8 : 0, Math.min(1, dt * 2));
-      if (act) { if (P.spin) P.spin.rotation.y += adt * 3; if (P.drill) { P.drill.rotation.y += adt * 8; P.drill.position.y = .95 + Math.sin(T * 2) * .12; } if (P.wheel) P.wheel.rotation.z += adt * 2.5; if (P.dish) P.dish.rotation.y += adt * .35; if (P.gun && !this.m.size) P.gun.rotation.set(0, P.gun.rotation.y + adt * .5, 0); if (B.type === 'factory' && Math.random() < adt * 4) this.puff(e.g.position.x - (Math.random() < .5 ? 1.05 : .5), 2.3, e.g.position.z - 1.2, 1, { c: 0xcfc6c2, s: .42, v: .3, up: 5, life: 3, o: .34 }); if (B.type === 'oxy' && Math.random() < adt * 2) this.puff(e.g.position.x + .42, 1.95, e.g.position.z - .48, 1, { c: 0xf2f4f6, s: .28, v: .2, up: 4, life: 1.5, o: .4 }); }
+      if (act) { if (P.spin) P.spin.rotation.y += adt * 3; if (P.drill) { P.drill.rotation.y += adt * 8; P.drill.position.y = .95 + Math.sin(T * 2) * .12; } if (P.wheel) P.wheel.rotation.z += adt * 2.5; if (P.dish) P.dish.rotation.y += adt * .35; if (P.gun && !this.m.size) P.gun.rotation.set(0, P.gun.rotation.y + adt * .5, 0); if (B.type === 'factory' && Math.random() < adt * 4) this.puff(e.g.position.x - (Math.random() < .5 ? 1.05 : .5), 2.3, e.g.position.z - 1.2, 1, { c: 0xcfc6c2, s: .42, v: .3, up: 5, life: 3, o: .34 }); if (B.type === 'heater') { if (Math.random() < adt * 9) this.puff(e.g.position.x + (Math.random() < .6 ? -.78 : .86), 2.9, e.g.position.z - .6, 1, { c: 0xe9e4e0, s: .8, v: .35, up: 7, life: 4.5, o: .42 }); } if (B.type === 'nursery' && P.spin) { P.spin.position.y = 1.36 + (Math.sin(T * .6 + B.id) + 1) * .9; } if (B.type === 'melter' && Math.random() < adt * 6) this.puff(e.g.position.x + rnd(-.3, .3), .3, e.g.position.z + rnd(-.3, .3), 1, { c: 0xe6f3f8, s: .4, v: .25, up: 4, life: 1.6, o: .4 }); if (B.type === 'oxy' && Math.random() < adt * 2) this.puff(e.g.position.x + .42, 1.95, e.g.position.z - .48, 1, { c: 0xf2f4f6, s: .28, v: .2, up: 4, life: 1.5, o: .4 }); }
       if (P.parked) P.parked.visible = !(A && A.h.rover) && [...this.b.values()].filter(x => x.b.type === 'rover').indexOf(e) >= s.exps.length;
     }
     if (pk !== this.poolK && this.pools.count) { this.poolK = pk; for (const e of this.b.values()) if (e.i !== undefined) this.pools.setColorAt(e.i, c1.set(e.b.type === 'green' || e.b.type === 'dome' ? 0xffd9a0 : e.b.type === 'reactor' ? 0x58c8ff : 0xffb066).multiplyScalar(e.lit ? ni * .5 * dk : 0)); this.pools.instanceColor.needsUpdate = true; } this.pools.visible = ni > .02;
@@ -226,7 +234,7 @@ export class View {
     for (const e of [...this.beams]) { e.l -= dt; e.o.material.opacity = e.l / .22; if (e.l <= 0) { this.scene.remove(e.o); e.o.material.dispose(); this.beams.splice(this.beams.indexOf(e), 1); } }
     for (let i = 0; i < this.PN; i++) { const d = this.pd[i], q = i * 3; if (d.l <= 0) { this.ps[q] = 0; continue; } d.l -= dt; d.v[1] -= d.g * dt; const dr = d.a ? 1 : Math.exp(-dt * 1.6), l = clamp(d.l / d.L, 0, 1); for (let j = 0; j < 3; j++) { d.v[j] *= dr; this.pp[q + j] += d.v[j] * dt; } if (d.a) { this.ps[q] = d.s * (.35 + l * .65); this.ps[q + 2] = -Math.max(l, .001); } else { this.ps[q] = d.s * (1.9 - l * 1.2); this.ps[q + 1] += d.r * dt; this.ps[q + 2] = d.o * Math.min(1, l * 1.7) * Math.min(1, (1 - l) * 9 + .2); } }
     for (const k of ['position', 'q', 'w']) this.pts.geometry.attributes[k].needsUpdate = true;
-    const dp = this.dust.geometry.attributes.position, v = dt * (1.2 + st * 26) * (speed ? 1 : .2); for (let i = 0; i < dp.count; i++) { let x = dp.getX(i) + v * (1 + (i % 5) * .15); if (x > 40) x -= 80; dp.setX(i, x); if (W === 'cold') { let y = dp.getY(i) - dt; dp.setY(i, y < 0 ? 16 : y); } } dp.needsUpdate = true; this.dust.position.copy(this.t); this.dust.material.size = .16 + st * .5; this.dust.material.opacity = .3 + st * .4 + (W === 'cold' ? .5 : 0); this.dust.material.color.set(W === 'cold' ? 0xffffff : 0xf0b98c).multiplyScalar(.3 + day * .7);
+    const dp = this.dust.geometry.attributes.position, v = dt * (1.2 + st * 26) * (speed ? 1 : .2); for (let i = 0; i < dp.count; i++) { let x = dp.getX(i) + v * (1 + (i % 5) * .15); if (x > 40) x -= 80; dp.setX(i, x); if (W === 'cold') { let y = dp.getY(i) - dt; dp.setY(i, y < 0 ? 16 : y); } } dp.needsUpdate = true; this.dust.position.copy(this.t); this.dust.material.size = .16 + st * .5; this.dust.material.opacity = .3 + st * .4 + (W === 'cold' ? .5 : 0); this.dust.material.opacity *= 1 - TR.y * .75; this.dust.material.color.set(W === 'cold' ? 0xffffff : 0xf0b98c).multiplyScalar(.3 + day * .7);
     this.av.frame(dt, per);
     if (LEVELS[this.lv].post) this.post.render(this.scene, this.cam, { ex: this.ex, t: T, bl: D ? .75 : .42 + ni * .25, vg: this.cine ? .75 : .55 }); else this.r.render(this.scene, this.cam);
   }

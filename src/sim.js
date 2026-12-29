@@ -2,6 +2,7 @@ import { GRID, JOBS, NAMES, TYPES, TECHS, SITES, MISSIONS } from './data.js';
 import { STORY } from './story.js';
 import { newHero } from './hero.js';
 import { askDone, askView, newAsk } from './asks.js';
+import { TERRA, fit, keepFor, newTerra, storms, terraStep } from './terra.js';
 
 export const DIFF = {
   facil: { name: 'Tranquila', use: .8, dmg: .6, first: 90, metal: 110 },
@@ -12,9 +13,11 @@ export const WEATHER = {
   dust: { name: 'Tormenta de polvo', len: 16, tip: 'Los paneles casi no producen. Ahorra energía.' },
   meteor: { name: 'Lluvia de meteoros', len: 7, tip: 'Toca los meteoros en el aire para derribarlos.' },
   cold: { name: 'Ola de frío', len: 18, tip: 'Todo gasta un 40 % más de energía.' },
+  rain: { name: 'Lluvia', len: 11, tip: 'Los tanques se llenan solos, pero los paneles producen menos.' },
   flare: { name: 'Llamarada solar', len: 4, tip: 'Radiación: hiere a la gente y descarga baterías.' },
 };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const GOALS = [MISSIONS, STORY], AFTER = [[...MISSIONS, ...TERRA], [...STORY, ...TERRA]];
 const pick = a => a[Math.floor(Math.random() * a.length)];
 export const R = Math.random;
 const MUL = [1, 1.5, 2.1], EAT = [1, 1.25, 1.5]; // lo que rinde y lo que gasta un edificio según su nivel
@@ -24,7 +27,7 @@ const CAST = ['Nadia', 'Bruno', 'Irina']; // nombres reservados para los persona
 export const stars = p => { const w = p.wk || 0; return w >= 15 ? 3 : w >= 8 ? 2 : w >= 3 ? 1 : 0; }; // experiencia: soles trabajados
 
 export class Sim {
-  constructor(state) { this.s = state; this.fx = []; this.recalc(); if (state.v) while (state.sites.length + state.exps.length < 3) this.newSite(); }
+  constructor(state) { this.s = state; this.fx = []; this.recalc(); if (!state.terra && !state.over && (state.hero ? state.mission >= STORY.length : this.count('ship'))) this.green(); if (state.v) while (state.sites.length + state.exps.length < 3) this.newSite(); }
   static create(diff = 'normal', story = false) {
     const s = {
       v: 1, diff, t: 7, nid: 1, res: { oxygen: 45, water: 45, food: 36, metal: DIFF[diff].metal, parts: 8, sci: 0 },
@@ -54,7 +57,8 @@ export class Sim {
     sim.recalc();
     return sim;
   }
-  get goals() { return this.s.hero ? STORY : MISSIONS; }
+  get goals() { return (this.s.terra ? AFTER : GOALS)[this.s.hero ? 1 : 0]; }
+  green() { const s = this.s; if (s.terra) return; s.terra = newTerra(s.t); if (s.hero) s.mission = Math.max(s.mission, STORY.length); } // después del final empieza Marte verde
   get hour() { return this.s.t % 24; }
   get sol() { return Math.floor(this.s.t / 24) + 1; }
   get sun() { return Math.max(0, Math.sin((this.hour - 6) / 12 * Math.PI)); }
@@ -72,7 +76,7 @@ export class Sim {
   }
   add(type, x, z, done) {
     const b = { id: this.id(), type, x, z, hp: 100, prog: done ? 1 : 0, on: true };
-    this.s.buildings.push(b); this.fx.push({ k: 'add', b }); return b;
+    this.s.buildings.push(b); if (this.s.terra) { const n = TYPES[type].size, c = [(x - GRID / 2) * 2 + n, (z - GRID / 2) * 2 + n]; this.s.terra.trees = this.s.terra.trees.filter(t => Math.max(Math.abs(t[0] - c[0]), Math.abs(t[1] - c[1])) > n + .6); } this.fx.push({ k: 'add', b }); return b;
   }
   B(id) { return this.s.buildings.find(b => b.id === id); }
   count(t, done = true) { return this.s.buildings.filter(b => b.type === t && (!done || b.prog >= 1)).length; }
@@ -95,7 +99,7 @@ export class Sim {
     return '';
   }
   afford(cost) { return Object.entries(cost).every(([k, v]) => this.s.res[k] >= v); }
-  locked(type) { const T = TYPES[type]; return T.tech && !this.has(T.tech) ? T.tech : (T.unique && this.count(type, false) ? 'unique' : ''); }
+  locked(type) { const T = TYPES[type]; return T.tech && !this.has(T.tech) ? T.tech : (T.unique && this.count(type, false) ? 'unique' : T.green && !this.s.terra ? 'green' : ''); }
   build(type, x, z) {
     const T = TYPES[type];
     if (this.locked(type) || this.canPlace(type, x, z) || !this.afford(T.cost)) return null;
@@ -157,14 +161,14 @@ export class Sim {
     const i = this.s.people.indexOf(p); if (i < 0) return;
     this.s.people.splice(i, 1); (this.s.gone ??= []).push(p.name); this.s.stats.dead++; if (p.hero && this.s.people.length) { const q = this.s.people.find(x => !x.away) || this.s.people[0]; for (const e of this.s.exps) e.team = e.team.filter(i => i !== q.id); q.hero = true; q.b = q.away = 0; this.s.hero.pid = q.id; this.log(`Ahora llevas a ${q.name}`, 'info'); } this.s.grief = 30; this.log(`${p.name} ha muerto: ${why}`, 'bad'); this.fx.push({ k: 'death' });
   }
-  dmgMul() { return DIFF[this.s.diff].dmg * (this.has('escudo') ? .4 : 1); }
+  dmgMul() { return DIFF[this.s.diff].dmg * (this.has('escudo') ? .4 : 1) * (1 - (this.s.terra?.air || 0) * .007); } // con más aire, casi todo se quema antes de llegar
 
   step(dt) {
     const s = this.s; if (s.over || s.event) return;
     s.t += dt; const D = DIFF[s.diff], day = dt / 24, before = { ...s.res };
     s.grief = Math.max(0, s.grief - day * 10);
     // --- energía, con prioridad para el soporte vital
-    const W = s.weather?.type, sun = this.sun * (W === 'dust' ? .15 : 1);
+    const W = s.weather?.type, sun = this.sun * (W === 'dust' ? .15 : W === 'rain' ? .5 : 1);
     let gen = 0, dem = 0; const list = [];
     for (const b of s.buildings) {
       b.pw = 0; if (!this.working(b)) continue; const T = TYPES[b.type];
@@ -184,7 +188,7 @@ export class Sim {
       let e = (b.pw ?? 1) * mul(b);
       if (T.workers) e *= this.crew(b).reduce((a, p) => a + (p.hp < 25 ? 0 : (p.job === T.job ? 1.4 : 1) * (.55 + p.mo / 180) * (1 + stars(p) * .08)), 0) / T.workers;
       if ((b.type === 'mine' || b.type === 'ice') && this.has('perfora')) e *= 1.35;
-      let lim = 1; for (const k in T.uses || {}) lim = Math.min(lim, s.res[k] / Math.max(1e-6, T.uses[k] * e * day)); lim = clamp(lim, 0, 1);
+      if (T.green) e *= fit(s, b.type); let lim = 1; for (const k in T.uses || {}) lim = Math.min(lim, (s.res[k] - (T.green ? keepFor(s, k) : 0)) / Math.max(1e-6, T.uses[k] * e * day)); lim = clamp(lim, 0, 1);
       b.eff = e * lim;
       for (const k in T.prod || {}) { // si el almacén está lleno no se malgastan materias primas
         if (T.workers + (T.uses ? 1 : 0) && b.type !== 'lander' && Object.keys(T.prod)[0] === k && k !== 'sci' && s.res[k] >= this.cap) b.eff = 0;
@@ -193,9 +197,10 @@ export class Sim {
       if (T.workers && b.eff > .02) for (const p of this.crew(b)) p.wk = (p.wk || 0) + day;
       for (const k in T.prod || {}) s.res[k] += T.prod[k] * b.eff * day * (k === 'food' && this.has('hidro') ? 1.35 : 1);
     }
+    terraStep(this, dt);
     // --- supervivientes
     const n = s.people.length;
-    const eat = { oxygen: 6 * D.use, water: 4 * D.use * (this.has('recicla') ? .6 : 1), food: 3 * D.use }, lack = {};
+    const eat = { oxygen: 6 * D.use * (1 - (s.terra?.air || 0) * .008), water: 4 * D.use * (this.has('recicla') ? .6 : 1), food: 3 * D.use }, lack = {};
     for (const k in eat) { s.res[k] -= eat[k] * n * day; if (s.res[k] < 0) { s.res[k] = 0; lack[k] = 1; } }
     for (const k of ['oxygen', 'water', 'food']) {
       const low = s.res[k] < eat[k] * n * .5; s.low ??= {};
@@ -227,7 +232,7 @@ export class Sim {
     for (const k in s.res) s.rate[k] = (s.rate[k] || 0) * .9 + (s.res[k] - before[k]) / day * .1;
     this.weather(dt); this.meteors(); this.expeditions(); this.events(); this.asks();
     const M = this.goals[s.mission];
-    if (M && M.g(s) >= M.n) { this.give(M.r); s.mission++; this.fx.push({ k: 'mission', m: M }); }
+    if (M && M.g(s) >= M.n) { this.give(M.r); s.mission++; this.fx.push({ k: 'mission', m: M }); if (M.green) { s.terra.done = s.t; this.fx.push({ k: 'green' }); } }
     if (!s.people.length) { s.over = 'lose'; s.event = null; this.fx = this.fx.filter(f => f.k !== 'event'); this.fx.push({ k: 'lose' }); }
   }
   asks() { // encargos de la gente
@@ -248,16 +253,18 @@ export class Sim {
       const w = s.weather;
       if (w.type === 'dust') for (const b of s.buildings) b.hp = Math.max(20, b.hp - dt * .8 * this.dmgMul());
       if (w.type === 'meteor' && R() < dt * (.5 + Math.min(1.6, this.sol * .05))) this.spawnMeteor();
+      if (w.type === 'rain') { this.give({ water: dt * 1.6 }); if (s.terra) { s.terra.water = Math.min(100, s.terra.water + dt * .06); s.terra.life = Math.min(100, s.terra.life + dt * .05); } }
       if (s.t >= w.end) {
         this.log(WEATHER[w.type].name + ': ha pasado', 'good'); s.weather = null; s.warned = false;
         const pool = ['dust', 'meteor', 'cold', 'meteor', 'dust']; if (this.sol > 6) pool.push('flare');
-        s.next = { type: pick(pool), at: s.t + Math.max(26, 60 - this.sol * 1.1) * (.8 + R() * .5) };
+        s.next = { type: pick(storms(pool, s.terra)), at: s.t + Math.max(26, 60 - this.sol * 1.1) * (.8 + R() * .5) };
       }
     } else if (s.next && s.t >= s.next.at) {
       const t = s.next.type; s.weather = { type: t, start: s.t, end: s.t + WEATHER[t].len * (.85 + Math.min(.6, this.sol * .02)) }; s.next = null;
-      this.log(WEATHER[t].name + '. ' + WEATHER[t].tip, 'bad'); this.fx.push({ k: 'alarm' });
+      if (t === 'rain') { this.log('Llueve en Marte. ' + WEATHER.rain.tip, 'good'); this.fx.push({ k: 'rain', first: !s.terra?.rain }); if (s.terra) s.terra.rain++; } else { this.log(WEATHER[t].name + '. ' + WEATHER[t].tip, 'bad'); this.fx.push({ k: 'alarm' }); }
       if (t === 'flare') { s.energy *= .4; for (const p of [...s.people]) this.hurt(p, (12 + R() * 16) * this.dmgMul(), 'radiación'); this.fx.push({ k: 'flare' }); }
-    } else if (s.next && !s.warned && s.next.at - s.t < lead) { s.warned = true; this.fx.push({ k: 'alarm' }); this.log(`Se acerca: ${WEATHER[s.next.type].name.toLowerCase()}`, 'bad'); }
+    } else if (s.next && !s.warned && s.next.at - s.t < lead) { s.warned = true; const wet = s.next.type === 'rain'; if (!wet) this.fx.push({ k: 'alarm' }); this.log(`Se acerca: ${WEATHER[s.next.type].name.toLowerCase()}`, wet ? 'good' : 'bad'); }
+    const T = s.terra; if (T && !T.rain && !s.weather && T.water >= 35 && T.air >= 35 && s.next?.type !== 'rain') { s.next = { type: 'rain', at: s.t + 7 }; s.warned = false; } // la primera lluvia no espera
   }
   spawnMeteor() {
     const s = this.s, b = pick(s.buildings), n = TYPES[b.type].size;
@@ -372,6 +379,18 @@ export const EVENTS = {
   flor: { title: 'La primera flor', if: g => g.count('green') || g.count('dome'), text: (g, e) => `${who(g, e).name} avisa a todos por radio: ha brotado una flor entre las patatas.`, ch: g => [
     { l: 'Dejarla crecer', do: () => { mood(g, 12); return 'Le ponen nombre. Hay turnos para regarla.'; } },
     { l: 'Analizarla', do: () => { g.give({ sci: 16 }); return 'Se ha adaptado a la luz de Marte: 16 de ciencia.'; } }] },
+  crecida: { title: 'Crecida', if: g => g.s.terra?.water > 30, text: () => 'El deshielo baja por la ladera más rápido de lo previsto y va directo a la base.', ch: g => [
+    { l: 'Levantar un dique', cost: { metal: 30 }, do: () => { g.s.terra.water = Math.min(100, g.s.terra.water + 3); return 'El agua rodea la base y encuentra un cráter. Mañana será un lago.'; } },
+    { l: 'Poner sacos y rezar', do: () => { if (R() < .5) return 'Los sacos aguantan. Las botas de todo el mundo, no.'; const L = [...g.s.buildings].sort(() => R() - .5).slice(0, 3); for (const b of L) b.hp = Math.max(18, b.hp - 45); return `El agua entra en ${L.length} edificios. Se secarán, pero toca reparar.`; } }] },
+  brote: { title: 'Nadie ha plantado esto', if: g => g.s.terra?.life > 12, text: (g, e) => `${who(g, e).name} ha encontrado una planta que no sale en ningún catálogo. Tiene las hojas rojas y crece en espiral.`, ch: g => [
+    { l: 'Dejarla en paz', do: () => { g.s.terra.life = Math.min(100, g.s.terra.life + 5); mood(g, 6); return 'A la semana hay cien más. Marte también quiere opinar.'; } },
+    { l: 'Llevarla al laboratorio', do: () => { g.give({ sci: 30 }); return 'Su ADN no se parece a nada: 30 de ciencia y muchas preguntas.'; } }] },
+  bano: { title: 'Día de playa', if: g => g.s.terra?.water > 50 && g.s.terra.heat > 50, text: (g, e) => `${who(g, e).name} ha metido los pies en el lago. Dice que el agua está «casi buena».`, ch: g => [
+    { l: 'Todo el mundo al agua', do: () => { mood(g, 25); return 'Es el primer baño al aire libre en la historia de Marte. Está helada. A nadie le importa.'; } },
+    { l: 'Analizar el agua antes', do: () => { g.give({ sci: 14, water: 20 }); return 'Es potable: 20 de agua y 14 de ciencia. El baño, mañana.'; } }] },
+  colonos: { title: 'Una nave llena', if: g => g.s.terra?.air > 40 && g.house > g.s.people.length, text: g => `En la Tierra han visto las nubes con un telescopio. Tres familias quieren venir. Ahora sois ${g.s.people.length} y tenéis ${g.house} camas.`, ch: g => [
+    { l: 'Que vengan', do: () => { const n = Math.min(4, Math.max(1, g.house - g.s.people.length)); for (let i = 0; i < n; i++) g.person(); g.give({ food: 12 }); g.s.terra.seeds = Math.min(20, g.s.terra.seeds + 6); mood(g, 8); return `Bajan ${n === 1 ? 'una persona' : n + ' personas'} con maletas pequeñas y una caja de semillas: 6 brotes más.`; } },
+    { l: 'Todavía no', do: () => 'Lo entienden. Preguntan si pueden mandar libros.' }] },
   idea: { title: 'Una idea a las tres de la mañana', if: g => g.s.people.length > 3 && g.count('factory'), text: (g, e) => `${who(g, e).name} no puede dormir y ha rediseñado media fábrica en una servilleta.`, ch: g => [
     { l: 'Probarlo', cost: { metal: 15 }, do: () => { if (R() < .7) { g.give({ parts: 18 }); return 'Funciona a la primera: 18 piezas.'; } return 'Hace mucho ruido y nada más. Al menos lo habéis intentado.'; } },
     { l: 'Mañana lo vemos', do: () => 'La servilleta acaba en el corcho de la cocina.' }] },

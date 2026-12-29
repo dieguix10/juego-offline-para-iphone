@@ -48,27 +48,51 @@ export const THEME = [
   { n: 'Cavernas heladas', look: 'azul', boss: 'queen' }, { n: 'Cubierta perdida', look: 'hermes', boss: 'worm' },
 ];
 export const theme = n => THEME[(Math.ceil(n / 5) - 1) % THEME.length];
+// Caminos: al limpiar una planta se abren dos compuertas y eliges cómo será la siguiente
+export const WAYS = {
+  tesoro: { n: 'Tesoro', c: 0xffc94a, d: 'Más cofres, y algo más de vigilancia.' },
+  elite: { n: 'Élite', c: 0xff5f3a, d: 'Máquinas de élite. Los fragmentos valen el doble.' },
+  fuente: { n: 'Manantial', c: 0x6dffa8, d: 'Recuperas salud y hay menos máquinas.' },
+  altar: { n: 'Altar', c: 0xc49aff, d: 'Puedes cambiar salud por un poder extra.' },
+};
+// Reto del día: la misma arma, los mismos poderes y la misma regla para todo el día
+export const MODS = {
+  cristal: { n: 'Cristal', d: 'Haces el doble de daño, y te hacen el doble.', out: 2, inn: 2 },
+  enjambre: { n: 'Enjambre', d: 'Muchas más máquinas, pero más frágiles.', num: 1.6, hp: .6 },
+  gigantes: { n: 'Gigantes', d: 'Pocas máquinas, enormes y duras.', num: .6, hp: 1.9, big: 1.35, inn: 1.2 },
+  vertigo: { n: 'Vértigo', d: 'Todo va un 20 % más rápido, tú también.', dt: 1.2 },
+  penumbra: { n: 'Penumbra', d: 'Casi no hay luz. Los avisos del suelo son tu mapa.' },
+  volatil: { n: 'Inestables', d: 'Todas las máquinas explotan al caer. Apártate.' },
+  sangre: { n: 'Sanguijuela', d: 'No hay botiquines, pero cada máquina destruida te cura 4.' },
+};
+export const mod = r => MODS[r?.mod] || {};
+export const today = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export function daily(k = today()) { let h = 2166136261; for (const c of k) h = Math.imul(h ^ c.charCodeAt(0), 16777619); const nx = n => { h = Math.imul(h ^ h >>> 15, 2246822519) + 0x9e3779b9 | 0; h ^= h >>> 13; return (h >>> 0) % n; }; nx(2); const W = ['pistol', 'scatter', 'plasma', 'arc', 'rail'], P = Object.keys(PERKS), a = P.splice(nx(P.length), 1)[0], b = P[nx(P.length)], M = Object.keys(MODS); return { k, w: W[nx(5)], pk: [a, b], mod: M[nx(M.length)] }; }
 export const DEPTH = 15; // el fondo «oficial»; después sigue sin fin
-export const newRun = (up = {}, quick = false) => ({ n: 0, pk: {}, up: { ...up }, kills: 0, boss: 0, sh: 0, loot: {}, re: up.dados || 0, life: up.otra || 0, t: 0, open: 0, picks: 0, pick: null, quick });
+export const newRun = (up = {}, quick = false) => ({ n: 0, pk: {}, up: { ...up }, kills: 0, boss: 0, sh: 0, loot: {}, re: up.dados || 0, life: up.otra || 0, t: 0, open: 0, picks: 0, pick: null, quick, way: null, mod: null, day: null });
 
 const COST = { mite: .4, wasp: .7, spider: 1, drone: 1, lancer: 1.4, nest: 1.9, brute: 4 };
 const pool = n => [['mite', 4], ['spider', 3], ['drone', 3], ...(n > 1 ? [['wasp', 2]] : []), ...(n > 2 ? [['lancer', 2]] : []), ...(n > 3 ? [['nest', 1.2]] : []), ...(n > 5 ? [['brute', .8]] : [])];
 const roll = L => { let t = R() * L.reduce((a, x) => a + x[1], 0); for (const [k, w] of L) if ((t -= w) < 0) return k; return L[0][0]; };
 
-export function descend(a) { // crea la planta siguiente y coloca a todo el mundo
-  const r = a.run, n = ++r.n, big = n % 5 === 0, th = theme(n), { map, rooms } = carve(big ? 2 : Math.min(6, 3 + Math.floor(n / 3)), big ? 9 : 6, 4), items = [], c = q => [(q.cx + .5) * CELL, (q.cy + .5) * CELL], Z = rooms.at(-1);
+export function descend(a, way = null) { // crea la planta siguiente y coloca a todo el mundo
+  const r = a.run, n = ++r.n, Md = mod(r), W = n % 5 ? way : null, big = n % 5 === 0, th = theme(n), { map, rooms } = carve(big ? 2 : Math.min(6, 3 + Math.floor(n / 3)), big ? 9 : 6, 4), items = [], c = q => [(q.cx + .5) * CELL, (q.cy + .5) * CELL], Z = rooms.at(-1);
   for (const q of rooms.slice(1)) { // columnas: dan cobertura y nunca cierran el paso
     if (q === Z && big) { for (const [i, j] of [[2, 2], [6, 2], [2, 6], [6, 6]]) map[(q.y + j) * DN + q.x + i] = 0; continue; }
     for (let t = 0, k = 0; t < 12 && k < 2; t++) { const i = q.x + 1 + Math.floor(R() * (q.w - 2)), j = q.y + 1 + Math.floor(R() * (q.h - 2)); let ok = i !== q.cx || j !== q.cy; for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) if (map[(j + y) * DN + i + x] !== 1) ok = false; if (ok) { map[j * DN + i] = 0; k++; } }
   }
-  const A = c(rooms[0]), spot = q => { for (let t = 0; t < 40; t++) { const x = (q.x + .5 + R() * (q.w - 1)) * CELL, z = (q.y + .5 + R() * (q.h - 1)) * CELL; if (map[Math.floor(z / CELL) * DN + Math.floor(x / CELL)] && !a.blocked(x, z, .7)) return [x, z]; } return c(q); };
-  a.d = { key: 'grieta', look: th.look, n, map, rooms, items, seen: new Uint8Array(DN * DN) }; a.foes = []; a.shots = []; a.marks = []; a.trail = []; a.driving = false; [a.x, a.z] = A; a.vx = a.vz = 0; a.inv = Math.max(a.inv, 1.2); a.lock = 'down'; r.open = 0; r.pick = null; r.picks = 0;
+  const A = c(rooms[0]), spot = q => { for (let t = 0; t < 40; t++) { const x = (q.x + .5 + R() * (q.w - 1)) * CELL, z = (q.y + .5 + R() * (q.h - 1)) * CELL; if (map[Math.floor(z / CELL) * DN + Math.floor(x / CELL)] && !a.blocked(x, z, .7) && !items.some(i => (i.k === 'down' || i.k === 'altar') && hyp(i.x - x, i.z - z) < 2.8)) return [x, z]; } return c(q); };
+  a.d = { key: 'grieta', look: th.look, n, map, rooms, items, seen: new Uint8Array(DN * DN) }; a.foes = []; a.shots = []; a.marks = []; a.trail = []; a.driving = false; [a.x, a.z] = A; a.vx = a.vz = 0; a.inv = Math.max(a.inv, 1.2); a.lock = 'down'; r.open = 0; r.pick = null; r.picks = 0; r.way = W;
   if (a.dog) { a.dog.x = a.x - 1.2; a.dog.z = a.z; } if (!r.quick) items.push({ id: a.id++, k: 'exit', x: A[0], z: A[1] - 2.2 }); const z = c(Z); items.push({ id: a.id++, k: 'down', x: z[0], z: z[1] });
+  if ((n + 1) % 5) { const L = Object.keys(WAYS).filter(k => k !== W).sort(() => R() - .5), o = R() * 6.28, C = []; items.at(-1).way = L[0]; for (let i = 0; i < 16; i++) { const x = z[0] + Math.sin(o + i / 16 * 6.283) * 4.7, y = z[1] + Math.cos(o + i / 16 * 6.283) * 4.7; if (x > (Z.x + .7) * CELL && x < (Z.x + Z.w - .7) * CELL && y > (Z.y + .7) * CELL && y < (Z.y + Z.h - .7) * CELL) C.push([x, y]); } // la segunda compuerta, siempre despejada
+    const q = C.find(q => !a.blocked(...q, 1.9)) || C[0]; if (q) { for (const i of [-1.6, 0, 1.6]) for (const j of [-1.6, 0, 1.6]) map[Math.floor((q[1] + j) / CELL) * DN + Math.floor((q[0] + i) / CELL)] ||= 1; items.push({ id: a.id++, k: 'down', x: q[0], z: q[1], way: L[1] }); } }
+  if (W === 'altar') { const q = [[2.6, 0], [-2.6, 0], [0, 2.6], [1.9, 1.9], [-1.9, 1.9]].map(o => [A[0] + o[0], A[1] + o[1]]).find(q => !a.blocked(...q, 1)) || A; items.push({ id: a.id++, k: 'altar', x: q[0], z: q[1] }); }
+  if (W === 'fuente') { a.p.hp = Math.min(a.hpMax, a.p.hp + a.hpMax * .4); a.fx({ k: 'heal' }); }
   if (big) a.spawn(th.boss, z[0], z[1] - (th.boss === 'worm' ? 0 : 3), { on: false });
   else {
-    let b = Math.min(27, 4.5 + n * 1.25), brutes = 0; const rs = rooms.slice(1);
-    while (b > 0) { let k = roll(pool(n)); if (k === 'brute' && ++brutes > 1 + n / 8) k = 'spider'; const group = k === 'mite' ? 3 : 1, q = pick(rs), p = spot(q); for (let i = 0; i < group; i++) a.spawn(k, p[0] + (i ? rnd(-.8, .8) : 0), p[1] + (i ? rnd(-.8, .8) : 0), n > 2 && k !== 'nest' && k !== 'mite' && R() < .06 + n * .008 ? { el: pick(['rapido', 'duro', 'volatil']) } : {}); b -= COST[k] * group; }
-    rs.forEach((q, i) => { if (i % 2 === 0 || R() < .3) { const p = spot(q); items.push({ id: a.id++, k: 'chest', x: p[0], z: p[1] }); } });
+    let b = Math.min(27, 4.5 + n * 1.25) * (W === 'fuente' ? .65 : W === 'tesoro' ? 1.15 : 1) * (Md.num || 1), brutes = 0; const rs = rooms.slice(1);
+    while (b > 0 && a.foes.length < 42) { let k = roll(pool(n)); if (k === 'brute' && ++brutes > 1 + n / 8) k = 'spider'; const group = k === 'mite' ? 3 : 1, q = pick(rs), p = spot(q); for (let i = 0; i < group; i++) a.spawn(k, p[0] + (i ? rnd(-.8, .8) : 0), p[1] + (i ? rnd(-.8, .8) : 0), k !== 'nest' && k !== 'mite' && (W === 'elite' ? R() < .5 : n > 2 && R() < .06 + n * .008) ? { el: pick(['rapido', 'duro', 'volatil']) } : {}); b -= COST[k] * group * (W === 'elite' ? 1.35 : 1); }
+    for (let i = 0; i < (W === 'tesoro' ? 3 : 0); i++) { const p = spot(pick(rs)); items.push({ id: a.id++, k: 'chest', x: p[0], z: p[1] }); } rs.forEach((q, i) => { if (i % 2 === 0 || R() < .3) { const p = spot(q); items.push({ id: a.id++, k: 'chest', x: p[0], z: p[1] }); } });
     if (n > 2) for (let i = 0; i < Math.min(5, 1 + n / 3); i++) { const p = spot(pick(rs)); items.push({ id: a.id++, k: 'vent', x: p[0], z: p[1], t: rnd(1, 4) }); }
   }
   a.reveal(); a.fx({ k: 'enter' });
@@ -84,13 +108,14 @@ export function choose(a, k) {
 }
 export function reroll(a) { const r = a.run; if (!r.re || !r.pick) return false; r.re--; const old = r.pick.join(); for (let i = 0; i < 8 && r.pick.join() === old; i++) r.pick = offer(a); return true; }
 function cleared(a) {
-  const r = a.run, n = r.n, big = n % 5 === 0, st = a.h.st; r.open = 1; a.marks = a.marks.filter(m => !m.foe); a.shots = a.shots.filter(s => s.mine); const sh = 2 + Math.floor(n / 3) + (big ? 8 + n : 0); r.sh += sh;
+  const r = a.run, n = r.n, big = n % 5 === 0, st = a.h.st; r.open = 1; a.marks = a.marks.filter(m => !m.foe); a.shots = a.shots.filter(s => s.mine); const sh = (2 + Math.floor(n / 3) + (big ? 8 + n : 0)) * (r.way === 'elite' ? 2 : 1); r.sh += sh;
   for (const [k, v] of [['metal', 6 + n], ['parts', 1 + Math.ceil(n / 2)], ['sci', 2 + Math.ceil(n / 2)]]) r.loot[k] = (r.loot[k] || 0) + v * (big ? 3 : 1);
-  st.deep = Math.max(st.deep || 0, n); a.p.hp = Math.min(a.hpMax, a.p.hp + (big ? 45 : 6)); if (big && a.h.med < 5) a.h.med++; r.picks = big ? 2 : 1; r.pick = offer(a); a.fx({ k: 'clear', sh, big });
+  st.deep = Math.max(st.deep || 0, n); a.p.hp = Math.min(a.hpMax, a.p.hp + (big ? 45 : 6)); if (big && a.h.med < 5 && r.mod !== 'sangre') a.h.med++; r.picks = (r.pick ? r.picks : 0) + (big ? 2 : 1); r.pick = offer(a); a.fx({ k: 'clear', sh, big });
 }
 // --- poderes en acción
 const P = (a, k) => a.run?.pk[k] || 0, both = (a, x, y) => P(a, x) && P(a, y);
-export function power(a) { const r = a.run; return r ? (1 + P(a, 'potencia') * .22) * (1 + (r.up.fuerza || 0) * .08) : 1; }
+export function power(a) { const r = a.run; return r ? (1 + P(a, 'potencia') * .22) * (1 + (r.up.fuerza || 0) * .08) * (mod(r).out || 1) : 1; }
+export function altar(a) { const r = a.run, c = Math.round(a.hpMax * .3); if (r.pick || a.p.hp <= c + 5) return false; a.p.hp -= c; r.picks = 1; r.pick = offer(a); a.fx({ k: 'altar', x: a.x, z: a.z }); a.fx({ k: 'clear', first: 1 }); return true; }
 const lit = (a, e, k = 1) => { e.burn = 3 * k; e.bd = at(P(a, 'fuego') || 1, 7, 13, 20) * power(a); };
 export function zap(a, e, n, d) { let from = e; const done = [e]; for (let i = 0; i < n; i++) { const o = a.foes.find(o => !o.hid && !done.includes(o) && hyp(o.x - from.x, o.z - from.z) < 7.5); if (!o) break; a.fx({ k: 'arc', a: [from.x, from.z], b: [o.x, o.z] }); done.push(o); from = o; } for (const o of done.slice(1)) a.dmgFoe(o, d * (both(a, 'rayo', 'hielo') && o.slow > 0 ? 2 : 1), 0xb9a6ff); }
 export function strike(a, e, d, c) { // un disparo tuyo da en una máquina
@@ -101,7 +126,7 @@ export function blast(a, x, z, r, d, c = 0xffa23a, fire) { a.fx({ k: 'blast', x,
 export function onKill(a, e) {
   const r = a.run; r.kills++; const v = P(a, 'vamp'); if (v) a.p.hp = Math.min(a.hpMax, a.p.hp + at(v, 2, 4, 6));
   const b = P(a, 'boom'); if (b && !BOSS[e.k]) { const f = both(a, 'fuego', 'boom'); blast(a, e.x, e.z, f ? 4 : 3, at(b, 24, 40, 60) * power(a), 0xffa23a, f); }
-  if (e.el === 'volatil') a.mark(e.x, e.z, 3.2, .85, 22); if (e.el) { r.sh += 2; a.toast('Élite destruida: +2 fragmentos', 'good'); }
+  if (r.mod === 'sangre') a.p.hp = Math.min(a.hpMax, a.p.hp + 4); if (e.el === 'volatil' || r.mod === 'volatil' && !BOSS[e.k]) a.mark(e.x, e.z, 3.2, .85, 22); if (e.el) { const n = r.way === 'elite' ? 4 : 2; r.sh += n; a.toast(`Élite destruida: +${n} fragmentos`, 'good'); }
   if (BOSS[e.k]) { r.boss++; a.h.st[e.k] = 1; a.marks = []; }
 }
 export function riftHurt(a) { // devuelve true si el golpe no llega
@@ -123,7 +148,7 @@ export function riftTick(a, dt) {
   if (!r.open && a.foes.length < 4) for (const e of a.foes) e.on = true; // las últimas vienen a por ti
   if (!r.open && !a.foes.length) cleared(a);
 }
-export function openChest(a) { const r = a.run, h = a.h; if (h.med < 5 && R() < .3) { h.med++; a.toast('Un botiquín', 'good'); } else if (a.p.hp < a.hpMax * .7 && R() < .4) { a.p.hp = Math.min(a.hpMax, a.p.hp + 25); a.fx({ k: 'heal' }); a.toast('Gel reparador: +25 de salud', 'good'); } else { const n = 1 + Math.floor(R() * 3); r.sh += n; a.toast(`+${n} ${n > 1 ? 'fragmentos' : 'fragmento'}`, 'good'); } }
+export function openChest(a) { const r = a.run, h = a.h; if (h.med < 5 && r.mod !== 'sangre' && R() < .3) { h.med++; a.toast('Un botiquín', 'good'); } else if (a.p.hp < a.hpMax * .7 && R() < .4) { a.p.hp = Math.min(a.hpMax, a.p.hp + 25); a.fx({ k: 'heal' }); a.toast('Gel reparador: +25 de salud', 'good'); } else { const n = 1 + Math.floor(R() * 3); r.sh += n; a.toast(`+${n} ${n > 1 ? 'fragmentos' : 'fragmento'}`, 'good'); } }
 
 // --- jefes nuevos
 export function queen(a, e, dt, d, see) { // Reina de cobre: salta sobre ti, escupe y llama a sus crías
