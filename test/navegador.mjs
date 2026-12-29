@@ -1,7 +1,7 @@
 // Abre el juego compilado (docs/) en un Chrome con pantalla de iPhone y comprueba lo básico, también sin conexión.
-// Usa el Chrome instalado; con CHROME=/ruta se elige otro. Con «base», «graficos», «grieta» o «verde» se lanza solo esa parte.
+// Usa el Chrome instalado; con CHROME=/ruta se elige otro. Con «base», «graficos», «grieta» o «verde» se lanza solo esa parte (o varias seguidas).
 import { chromium } from 'playwright-core'; import { createServer } from 'http'; import { readFileSync } from 'fs'; import assert from 'node:assert/strict';
-const only = process.argv[2], part = k => !only || only === k;
+const only = process.argv.slice(2), part = k => !only.length || only.includes(k);
 const T = { html: 'text/html', js: 'text/javascript', png: 'image/png', webmanifest: 'application/json' };
 const srv = createServer((q, r) => { const f = q.url.split('?')[0].replace(/\/$/, '/index.html'); try { const b = readFileSync('docs' + f); r.setHeader('content-type', T[f.split('.').pop()]); r.end(b); } catch { r.statusCode = 404; r.end(); } }); await new Promise(ok => srv.listen(0, ok));
 const b = await chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' }), args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -36,7 +36,7 @@ try {
     await p.evaluate(() => { const g = ares.Sim.create('normal', true); g.s.t = 36; Object.assign(g.s.hero.f, { lander: 1, casa: 1, noche: 1 }); ares.start(g.s, 0); ares.adv.h.q = []; ares.view.q = 'alta'; });
     const luz = () => p.evaluate(() => { const v = ares.view, g = v.r.getContext(), d = new Uint8Array(4 * 64 * 64); v.frame(.016, 1); g.readPixels(g.drawingBufferWidth / 2 - 32, g.drawingBufferHeight / 2, 64, 64, g.RGBA, g.UNSIGNED_BYTE, d); return d.reduce((a, x) => a + x, 0) / d.length; });
     for (const l of [0, 1, 2, 3, 4]) { await p.evaluate(l => ares.view.level(l), l); const k = await luz(); assert.ok(k > 40 && k < 250, `nivel ${l}: ${k}`); }
-    await p.evaluate(() => ares.view.level(2)); const a = await luz(), n = errs.length; await p.evaluate(() => { window.corte = ares.view.r.getContext().getExtension('WEBGL_lose_context'); corte.loseContext(); }); await p.waitForTimeout(400); await p.evaluate(() => corte.restoreContext()); await p.waitForTimeout(1500); const z = await luz(); assert.ok(Math.abs(z - a) < 40, `tras el corte ${a} → ${z}`); errs.splice(n, 99, ...errs.slice(n).filter(e => !/context/i.test(e))); await p.evaluate(() => ares.view.setQ('baja'));
+    await p.evaluate(() => ares.view.level(2)); const a = await luz(), n = errs.length; await p.evaluate(() => { window.corte = ares.view.r.getContext().getExtension('WEBGL_lose_context'); corte.loseContext(); }); await p.waitForTimeout(400); await p.evaluate(() => corte.restoreContext()); await p.waitForTimeout(1500); const z = await luz(); assert.ok(Math.abs(z - a) < 40, `tras el corte ${a} → ${z}`); errs.splice(n, 99, ...errs.slice(n).filter(e => !/context/i.test(e))); await p.evaluate(() => ares.view.setQ('baja')); await p.reload(); await up(); await p.waitForSelector('#title:not([hidden])');
   });
   if (part('grieta')) {
   await step('Grieta: se baja, se elige poder y se sigue tras recargar', async () => {
