@@ -6,7 +6,7 @@ export const noise = (x, z) => { const i = Math.floor(x), j = Math.floor(z), u =
 export const LIMIT = 122;
 export const POIS = { // d: mazmorra a la que lleva
   capsula: { x: 46, z: -18, n: 'Cápsula de Nadia' }, azul: { x: -58, z: 30, n: 'Cueva azul', d: 'azul' }, hermes: { x: 72, z: 60, n: 'Base Hermes', d: 'hermes' },
-  faro: { x: -72, z: -82, n: 'El Faro', d: 'faro' }, roja: { x: 28, z: -92, n: 'Gruta roja', d: 'roja' }, bunker: { x: -100, z: 2, n: 'Búnker 7', d: 'bunker' },
+  faro: { x: -72, z: -82, n: 'El Faro', d: 'faro' }, roja: { x: 28, z: -92, n: 'Gruta roja', d: 'roja' }, bunker: { x: -100, z: 2, n: 'Búnker 7', d: 'bunker' }, grieta: { x: 10, z: -52, n: 'La Grieta', d: 'grieta' },
 };
 const PL = Object.values(POIS);
 // Cráteres repartidos lejos de la base y de los lugares importantes: [x, z, radio]
@@ -26,7 +26,8 @@ export function vista(x, z) {
 let seed = 4242; const rng = () => (seed = seed * 16807 % 2147483647) / 2147483647;
 export const ROCKS = [];
 while (ROCKS.length < 420) {
-  const x = rng() * 260 - 130, z = rng() * 260 - 130, d = Math.max(Math.abs(x), Math.abs(z)); if (d < 28.5 || PL.some(p => Math.hypot(p.x - x, p.z - z) < 11)) continue;
+  const x = rng() * 260 - 130, z = rng() * 260 - 130, d = Math.max(Math.abs(x), Math.abs(z)); if (d < 28.5 || PL.some(p => p !== POIS.grieta && Math.hypot(p.x - x, p.z - z) < 11)) continue;
   const s = Math.pow(rng(), 3) * (d > 40 ? 4.5 : 1.8) + .25, far = x < -24 && x > -80 && z > 2 && z < 48; ROCKS.push({ x, z, s: far ? Math.min(s, 1.4) : s, r: [rng() * 6, rng() * 6, rng() * 6], q: [.5 + rng() * .5, .7 + rng() * .4], c: rng() });
 }
+for (const k of ROCKS) if (Math.hypot(k.x - POIS.grieta.x, k.z - POIS.grieta.z) < 11) k.s = Math.min(k.s, .5); // la Grieta llegó después: el resto de rocas sigue donde estaba en las partidas antiguas
 export const w2 = (g, n = 1) => (g - GRID / 2) * 2 + n;

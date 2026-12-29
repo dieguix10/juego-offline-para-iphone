@@ -1,6 +1,7 @@
 import { GRID, JOBS, NAMES, TYPES, TECHS, SITES, MISSIONS } from './data.js';
 import { STORY } from './story.js';
 import { newHero } from './hero.js';
+import { askDone, askView, newAsk } from './asks.js';
 
 export const DIFF = {
   facil: { name: 'Tranquila', use: .8, dmg: .6, first: 90, metal: 110 },
@@ -16,6 +17,9 @@ export const WEATHER = {
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const pick = a => a[Math.floor(Math.random() * a.length)];
 export const R = Math.random;
+const MUL = [1, 1.5, 2.1], EAT = [1, 1.25, 1.5]; // lo que rinde y lo que gasta un edificio según su nivel
+export const lvl = b => Math.max(1, Math.min(3, b.lv || 1)), mul = b => MUL[lvl(b) - 1], use = b => EAT[lvl(b) - 1];
+const FIXED = ['lander', 'rover', 'antenna', 'ship'];
 const CAST = ['Nadia', 'Bruno', 'Irina']; // nombres reservados para los personajes de la historia
 export const stars = p => { const w = p.wk || 0; return w >= 15 ? 3 : w >= 8 ? 2 : w >= 3 ? 1 : 0; }; // experiencia: soles trabajados
 
@@ -104,6 +108,12 @@ export class Sim {
     const c = TYPES[b.type].cost; for (const k in c) this.s.res[k] += c[k] * (b.prog < 1 ? 1 : .5);
     this.s.buildings.splice(this.s.buildings.indexOf(b), 1); this.fx.push({ k: 'del', id: b.id }); this.recalc();
   }
+  canUp(b) { return !FIXED.includes(b.type) && b.prog >= 1 && lvl(b) < 3 && b.up == null; }
+  upCost(b) { const c = TYPES[b.type].cost, l = lvl(b), n = TYPES[b.type].size; return { metal: Math.round((c.metal || 0) * .55 * l + 4 * l), parts: Math.round((c.parts || 0) * .5 * l + (n > 1 ? 5 : 3) * l) }; }
+  improve(b) { // subir de nivel: el edificio sigue funcionando mientras dura la obra
+    const c = this.upCost(b); if (!this.canUp(b) || !this.afford(c)) return false; for (const k in c) this.s.res[k] -= c[k]; b.up = 0; return true;
+  }
+  upped(b) { delete b.up; b.lv = lvl(b) + 1; const s = this.s; s.stats.up = (s.stats.up || 0) + 1; this.recalc(); this.fx.push({ k: 'done', b, lv: b.lv }); this.log(`${TYPES[b.type].name}: nivel ${b.lv}`, 'good'); }
   assign(b, d) {
     const T = TYPES[b.type], c = this.crew(b);
     if (d > 0 && c.length < T.workers) {
@@ -119,7 +129,7 @@ export class Sim {
   }
   recalc() {
     const s = this.s; this.cap = 0; this.batt = 0; this.house = 0;
-    for (const b of s.buildings) if (b.prog >= 1) { const T = TYPES[b.type]; this.cap += T.store || 0; this.batt += T.batt || 0; this.house += T.house || 0; }
+    for (const b of s.buildings) if (b.prog >= 1) { const T = TYPES[b.type]; const m = mul(b); this.cap += Math.round((T.store || 0) * m); this.batt += Math.round((T.batt || 0) * m); this.house += Math.floor((T.house || 0) * m); }
   }
   working(b) { return b.prog >= 1 && b.on && b.hp >= 35; }
   research(t) {
@@ -159,8 +169,8 @@ export class Sim {
     for (const b of s.buildings) {
       b.pw = 0; if (!this.working(b)) continue; const T = TYPES[b.type];
       const staffed = !T.workers || this.crew(b).length;
-      if (T.gen && staffed) gen += T.gen; if (T.solar) gen += T.solar * sun * (this.has('solar2') ? 1.35 : 1);
-      if (T.power && staffed) { b.need = T.power * (W === 'cold' ? 1.4 : 1); dem += b.need; list.push(b); } else b.pw = 1;
+      if (T.gen && staffed) gen += T.gen * mul(b); if (T.solar) gen += T.solar * mul(b) * sun * (this.has('solar2') ? 1.35 : 1);
+      if (T.power && staffed) { b.need = T.power * use(b) * (W === 'cold' ? 1.4 : 1); dem += b.need; list.push(b); } else b.pw = 1;
     }
     let avail = gen * dt + s.energy;
     list.sort((a, b) => (TYPES[a.type].prio ?? 2) - (TYPES[b.type].prio ?? 2));
@@ -171,7 +181,7 @@ export class Sim {
     // --- producción
     for (const b of s.buildings) {
       if (!this.working(b)) { b.eff = 0; continue; } const T = TYPES[b.type];
-      let e = b.pw ?? 1;
+      let e = (b.pw ?? 1) * mul(b);
       if (T.workers) e *= this.crew(b).reduce((a, p) => a + (p.hp < 25 ? 0 : (p.job === T.job ? 1.4 : 1) * (.55 + p.mo / 180) * (1 + stars(p) * .08)), 0) / T.workers;
       if ((b.type === 'mine' || b.type === 'ice') && this.has('perfora')) e *= 1.35;
       let lim = 1; for (const k in T.uses || {}) lim = Math.min(lim, s.res[k] / Math.max(1e-6, T.uses[k] * e * day)); lim = clamp(lim, 0, 1);
@@ -194,7 +204,7 @@ export class Sim {
     }
     const beds = this.house, cold = s.buildings.some(b => TYPES[b.type].house && b.prog >= 1 && (b.pw ?? 1) < .5);
     const med = s.buildings.filter(b => b.type === 'med').reduce((a, b) => a + (b.eff || 0), 0);
-    const target = clamp(62 + Math.min(28, this.countOn('dome') * 16) + (s.res.food > eat.food * n * 3 ? 8 : 0) - (lack.food ? 30 : 0) - (lack.water ? 30 : 0) - (n > beds ? 18 : 0) - (cold ? 15 : 0) - s.grief, 5, 100);
+    const target = clamp(62 + Math.min(28, s.buildings.reduce((a, b) => a + (b.type === 'dome' && this.working(b) && b.pw > .5 ? 16 * mul(b) : 0), 0)) + (s.res.food > eat.food * n * 3 ? 8 : 0) - (lack.food ? 30 : 0) - (lack.water ? 30 : 0) - (n > beds ? 18 : 0) - (cold ? 15 : 0) - s.grief, 5, 100);
     for (const p of [...s.people]) {
       p.mo += (target - p.mo) * Math.min(1, day * 1.2);
       let d = 0, why = '';
@@ -209,17 +219,27 @@ export class Sim {
     if (site) {
       site.prog += dt * speed / TYPES[site.type].work;
       if (site.prog >= 1) this.finish(site); if (s.over) return;
-    }
+    } else { const u = s.buildings.find(b => b.up != null); if (u && (u.up += dt * speed / (TYPES[u.type].work * .7 * lvl(u))) >= 1) this.upped(u); }
     const hurtB = s.buildings.filter(b => b.prog >= 1 && b.hp < 100).sort((a, b) => this.urge(a) - this.urge(b))[0], free = s.res.metal <= 0; // sin metal, lo vital aún se remienda despacio
     if (hurtB && (!free || TYPES[hurtB.type].prio === 0 && hurtB.hp < 45) && (!s.hero || s.hero.f.lander)) { const h = Math.min(100 - hurtB.hp, dt * (s.hero ? 8 : 4) * speed * (free ? .35 : 1)); hurtB.hp += h; s.res.metal = Math.max(0, s.res.metal - h * .08); }
     // --- límites y ritmo
     for (const k in s.res) if (k !== 'sci' && s.res[k] > this.cap) s.res[k] = Math.max(this.cap, Math.min(before[k], s.res[k]));
     for (const k in s.res) s.rate[k] = (s.rate[k] || 0) * .9 + (s.res[k] - before[k]) / day * .1;
-    this.weather(dt); this.meteors(); this.expeditions(); this.events();
+    this.weather(dt); this.meteors(); this.expeditions(); this.events(); this.asks();
     const M = this.goals[s.mission];
     if (M && M.g(s) >= M.n) { this.give(M.r); s.mission++; this.fx.push({ k: 'mission', m: M }); }
     if (!s.people.length) { s.over = 'lose'; s.event = null; this.fx = this.fx.filter(f => f.k !== 'event'); this.fx.push({ k: 'lose' }); }
   }
+  asks() { // encargos de la gente
+    const s = this.s, L = s.asks ??= []; s.nextAsk ??= s.t + 16;
+    for (const a of [...L]) {
+      const p = s.people.find(p => p.id === a.p), v = askView(a); if (!p) { L.splice(L.indexOf(a), 1); continue; } if (askDone(s, a) < v.n) continue;
+      L.splice(L.indexOf(a), 1); s.stats.asks = (s.stats.asks || 0) + 1; this.give(v.r); p.mo = Math.min(100, p.mo + 30); p.wk = (p.wk || 0) + 2; for (const q of s.people) q.mo = Math.min(100, q.mo + 6); this.fx.push({ k: 'asked', a, p, r: v.r, t: v.t });
+    }
+    if (s.t < s.nextAsk) return; s.nextAsk = s.t + 26 + R() * 18; if (s.people.length < 3 || s.hero && s.mission < 7) return;
+    const a = newAsk(this, this.spot); if (a) this.fx.push({ k: 'ask', p: s.people.find(p => p.id === a.p), v: askView(a) });
+  }
+  drop(k) { this.s.asks = this.s.asks.filter(a => a.k !== k); }
   urge(b) { return b.hp + (b.hp < 60 && TYPES[b.type].prio === 0 ? -60 : 0); }
   countOn(t) { return this.s.buildings.filter(b => b.type === t && this.working(b) && b.pw > .5).length; }
   weather(dt) {
@@ -243,7 +263,7 @@ export class Sim {
     const s = this.s, b = pick(s.buildings), n = TYPES[b.type].size;
     const m = { id: this.id(), x: b.x + n / 2 + (R() - .5) * 5, z: b.z + n / 2 + (R() - .5) * 5, t0: s.t, t1: s.t + 1.1, a: R() * 6.28 };
     s.meteors.push(m); this.fx.push({ k: 'meteor', m });
-    for (const t of s.buildings) if (t.type === 'turret' && this.working(t) && t.pw > .5 && Math.hypot(t.x - m.x, t.z - m.z) < 9 && R() < .72) { m.kill = { at: s.t + .6 + R() * .2, by: t.id }; break; }
+    for (const t of s.buildings) if (t.type === 'turret' && this.working(t) && t.pw > .5 && Math.hypot(t.x - m.x, t.z - m.z) < 7 + 2 * lvl(t) && R() < .62 + .1 * lvl(t)) { m.kill = { at: s.t + .6 + R() * .2, by: t.id }; break; }
   }
   shoot(id) {
     const s = this.s, m = s.meteors.find(m => m.id === id); if (!m || s.energy < 2) return false;

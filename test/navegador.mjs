@@ -1,6 +1,7 @@
 // Abre el juego compilado (docs/) en un Chrome con pantalla de iPhone y comprueba lo básico, también sin conexión.
-// Usa el Chrome instalado; con CHROME=/ruta se elige otro.
+// Usa el Chrome instalado; con CHROME=/ruta se elige otro. Con «base» o «grieta» se lanza solo esa parte.
 import { chromium } from 'playwright-core'; import { createServer } from 'http'; import { readFileSync } from 'fs'; import assert from 'node:assert/strict';
+const only = process.argv[2], part = k => !only || only === k;
 const T = { html: 'text/html', js: 'text/javascript', png: 'image/png', webmanifest: 'application/json' };
 const srv = createServer((q, r) => { const f = q.url.split('?')[0].replace(/\/$/, '/index.html'); try { const b = readFileSync('docs' + f); r.setHeader('content-type', T[f.split('.').pop()]); r.end(b); } catch { r.statusCode = 404; r.end(); } }); await new Promise(ok => srv.listen(0, ok));
 const b = await chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' }), args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -12,9 +13,20 @@ try {
   await step('queda guardado para jugar sin internet', () => p.waitForFunction(() => /Listo/.test(document.querySelector('#off').textContent)));
   await c.setOffline(true); srv.closeAllConnections(); srv.close();
   await step('se abre sin conexión', async () => { await p.reload(); await up(); });
+  if (part('base')) {
   await step('historia: empieza y el personaje se mueve', async () => { for (const s of ['[data-a=new]', '[data-m=story]', '[data-m=normal]']) await p.click(s); const at = () => p.evaluate(() => ares.adv.x + ares.adv.z * 1000), a = await at(); await p.keyboard.down('w'); await p.waitForFunction(a => Math.abs(ares.adv.x + ares.adv.z * 1000 - a) > .5, a); await p.keyboard.up('w'); });
   await step('entra y sale de una cueva', async () => { await p.evaluate(() => { ares.sim.s.mission = 8; ares.sim.s.hero.f.lander = 1; ares.adv.enter('azul'); }); await p.waitForTimeout(800); await p.evaluate(() => ares.adv.leave()); await p.waitForTimeout(500); });
   await step('los menús se abren y los botones están en pantalla', async () => { for (const k of ['gear', 'build', 'sci', 'map', 'menu']) { await p.click(`[data-p=${k}]`); await p.waitForSelector('#panel:not([hidden])'); } const out = await p.evaluate(() => [...document.querySelectorAll('#dock button,#fire,#act,#joy')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.bottom > innerHeight + 1 || r.right > innerWidth + 1 || r.top < 0 || r.left < 0); }).map(e => e.id || e.dataset.p)); assert.deepEqual(out, []); });
   await step('la partida se guarda y se recupera', async () => { await p.click('[data-a=quit]'); await p.click('[data-a=cont]'); assert.equal(await p.evaluate(() => ares.sim.s.mission), 8); });
+  await p.click('[data-p=menu]'); await p.click('[data-a=quit]');
+  } if (part('grieta')) {
+  await step('Grieta: se baja, se elige poder y se sigue tras recargar', async () => {
+    await p.click('[data-a=grieta]'); await p.click('[data-m=go]'); await p.waitForFunction(() => ares.adv?.run?.n === 1 && ares.quick);
+    await p.evaluate(() => { for (const e of [...ares.adv.foes]) ares.adv.dmgFoe(e, 1e5); }); await p.waitForSelector('.pw button'); await p.click('.pw button'); await p.waitForFunction(() => Object.keys(ares.adv.run.pk).length === 1); if (await p.locator('.fz').count()) await p.click('[data-m=ok]');
+    await p.evaluate(() => { const A = ares.adv, d = A.d.items.find(i => i.k === 'down'); A.x = d.x; A.z = d.z + 1; }); await p.keyboard.down('e'); await p.waitForFunction(() => ares.adv.run.n === 2); await p.keyboard.up('e'); await p.evaluate(() => ares.save()); await p.reload(); await up();
+    await p.click('[data-a=grieta]'); await p.click('[data-m=res]'); await p.waitForFunction(() => ares.adv?.run?.n === 2); await p.click('#floor'); await p.click('[data-m=end]'); await p.click('[data-m=end]'); await p.waitForSelector('[data-m=again]'); await p.click('[data-m=no]'); await p.waitForSelector('#title:not([hidden])'); assert.equal(await p.evaluate(() => ares.meta.best), 2); assert.equal(await p.evaluate(() => ares.slots.get(0)?.mission ?? null), only ? null : 8);
+  });
+  await step('un edificio sube de nivel', async () => { await p.evaluate(() => { const g = ares.Sim.create('facil'), b = g.add('solar', 13, 17, true); g.s.res.metal = g.s.res.parts = 60; ares.start(g.s, 1); ares.view.goal.set(0, 0, 7); }); await p.waitForTimeout(900); const at = await p.evaluate(() => { const b = ares.sim.s.buildings.find(b => b.type === 'solar'), v = ares.view.b.get(b.id).g.position.clone().project(ares.view.cam); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }); await p.touchscreen.tap(...at); await p.waitForSelector('[data-a=lvup]'); await p.evaluate(() => document.querySelector('[data-a=lvup]').click()); await p.waitForFunction(() => ares.sim.s.buildings.find(b => b.type === 'solar').lv === 2); });
+  }
   assert.deepEqual(errs, []); console.log('todo bien');
 } catch (e) { console.error(e, errs); process.exitCode = 1; } finally { await b.close(); srv.close(); }
