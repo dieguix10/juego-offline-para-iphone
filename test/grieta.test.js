@@ -1,8 +1,8 @@
 // La Grieta, los niveles de los edificios y los encargos.
 import test from 'node:test'; import assert from 'node:assert/strict';
 globalThis.localStorage = { d: {}, getItem(k) { return this.d[k] ?? null; }, setItem(k, v) { this.d[k] = String(v); }, removeItem(k) { delete this.d[k]; } };
-const { Sim, lvl } = await import('../src/sim.js'), { Adv, BOSS, CELL, DN, FOES } = await import('../src/hero.js'), { FUSE, PERKS, UPS, choose, descend, fused, offer } = await import('../src/rift.js'), { check } = await import('../src/saves.js'), { TYPES } = await import('../src/data.js'), { ASKS, askView, newAsk } = await import('../src/asks.js'), { dive } = await import('./descenso.js');
-const quick = (up = {}) => { const g = Sim.create('normal', true); g.s.quick = 1; g.s.hero.f.lander = 1; const a = new Adv(g); a.begin(up, true); return [g, a]; }, story = () => { const g = Sim.create('normal', true); g.s.hero.f.lander = 1; g.s.mission = 12; for (let i = 0; i < 4; i++) g.person(); return [g, new Adv(g)]; };
+const { Sim, lvl } = await import('../src/sim.js'), { Adv, BOSS, CELL, DN, FOES } = await import('../src/hero.js'), { FUSE, PERKS, UPS, choose, descend, fused, offer } = await import('../src/rift.js'), { check } = await import('../src/saves.js'), { TYPES } = await import('../src/data.js'), { ASKS, askView, newAsk } = await import('../src/asks.js'), { dive } = await import('./descenso.js'), { CH } = await import('../src/story.js');
+const quick = (up = {}) => { const g = Sim.create('normal', true); g.s.quick = 1; g.s.hero.f.lander = 1; const a = new Adv(g); a.begin(up, true); return [g, a]; }, story = () => { const g = Sim.create('normal', true); g.s.hero.f.lander = 1; g.s.mission = CH.hermes; for (let i = 0; i < 4; i++) g.person(); return [g, new Adv(g)]; };
 const still = { x: 0, z: 0 }, run = (a, s) => { for (let t = 0; t < s; t += .05) a.update(.05, still); };
 
 test('en cada planta todo está a tu alcance y nada nace dentro de una pared', () => {

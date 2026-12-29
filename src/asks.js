@@ -1,4 +1,5 @@
 // Encargos: lo que te piden los supervivientes. c(s, a) cuenta; si no es «abs», se cuenta desde que lo piden.
+import { CH } from './story.js';
 const cnt = (s, t) => s.buildings.filter(b => b.type === t && b.prog >= 1).length, R = Math.random, pick = a => a[Math.floor(R() * a.length)];
 const LOST = [['la foto de su familia', 'Se me cayó la foto de mi familia el día que llegamos.'], ['un reloj parado', 'Perdí el reloj de mi padre ahí fuera. No anda, pero es suyo.'], ['la armónica de su abuelo', 'Mi armónica salió volando en el aterrizaje. Esto está muy callado sin ella.'], ['un cuaderno de dibujos', 'Dibujé Marte desde la ventanilla. El cuaderno sigue ahí fuera.']];
 export const ASKS = {
@@ -13,7 +14,7 @@ export const ASKS = {
   caza: { t: 'Dormir tranquilos', d: 'Destruye 12 máquinas.', say: 'Las oigo rascar ahí fuera. Haz que sean menos, por favor.', n: 12, c: s => s.hero.st.kills, r: { parts: 10, metal: 20 }, hero: 1 },
   hielo: { t: 'Agua limpia', d: 'Pica 6 bloques de hielo.', say: 'El hielo de los alrededores es el más puro. ¿Traes un poco?', n: 6, c: s => s.hero.st.ice, r: { food: 18, oxygen: 12 }, hero: 1 },
   perdido: { t: 'Objeto perdido', n: 1, abs: 1, c: (s, a) => a.done ? 1 : 0, r: { sci: 16 }, hero: 1 },
-  hondo: { t: 'Lo que hay abajo', n: 0, abs: 1, c: s => s.hero.st.deep || 0, r: { parts: 14, sci: 14 }, hero: 1, if: s => s.mission >= 9 && (s.hero.st.deep || 0) < 15 },
+  hondo: { t: 'Lo que hay abajo', n: 0, abs: 1, c: s => s.hero.st.deep || 0, r: { parts: 14, sci: 14 }, hero: 1, if: s => s.mission >= CH.green && (s.hero.st.deep || 0) < 15 },
 };
 export const askView = a => { const A = ASKS[a.k]; return { t: A.t, d: a.d || A.d, say: a.say || A.say, n: a.n || A.n, r: A.r }; };
 export const askDone = (s, a) => { const A = ASKS[a.k]; return Math.max(0, A.c(s, a) - (A.abs ? 0 : a.b)); };

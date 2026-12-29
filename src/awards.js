@@ -15,6 +15,8 @@ export const AWARDS = {
   tuerca: ['Buen perro', 'Encuentra a Tuerca.', s => !!s.hero?.f.dog],
   madre: ['Cara a cara', 'Vence al guardián de MADRE.', s => !!s.hero?.f.madre],
   lugares: ['Hasta el último rincón', 'Explora los cinco lugares por dentro.', s => !!s.hero && ['azul', 'hermes', 'faro', 'roja', 'bunker'].every(k => s.hero.f[k])],
+  voces: ['Las voces de Hermes', 'Encuentra las 12 grabaciones.', s => (s.hero?.tapes?.length || 0) >= 12],
+  confianza: ['Buena compañía', 'Gánate a Nadia, Bruno, Irina y ARES.', s => ['Nadia', 'Bruno', 'Irina', 'ARES'].every(n => (s.hero?.bond?.[n] || 0) >= 3)],
   mejor: ['De primera', 'Sube un edificio al nivel 3.', s => s.buildings.some(b => b.lv > 2)],
   favor: ['Alguien en quien confiar', 'Cumple 6 encargos en una partida.', s => (s.stats.asks || 0) >= 6],
   bajar: ['Vértigo', 'Limpia la planta 5 de la Grieta.', s => s.hero?.st.deep >= 5],

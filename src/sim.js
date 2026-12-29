@@ -1,5 +1,5 @@
 import { GRID, JOBS, NAMES, TYPES, TECHS, SITES, MISSIONS } from './data.js';
-import { STORY } from './story.js';
+import { CH, STORY } from './story.js';
 import { newHero } from './hero.js';
 import { askDone, askView, newAsk } from './asks.js';
 import { TERRA, fit, keepFor, newTerra, storms, terraStep } from './terra.js';
@@ -23,7 +23,7 @@ export const R = Math.random;
 const MUL = [1, 1.5, 2.1], EAT = [1, 1.25, 1.5]; // lo que rinde y lo que gasta un edificio según su nivel
 export const lvl = b => Math.max(1, Math.min(3, b.lv || 1)), mul = b => MUL[lvl(b) - 1], use = b => EAT[lvl(b) - 1];
 const FIXED = ['lander', 'rover', 'antenna', 'ship'];
-const CAST = ['Nadia', 'Bruno', 'Irina']; // nombres reservados para los personajes de la historia
+const CAST = ['Nadia', 'Bruno', 'Irina', 'Vega', 'Tomás', 'Leire', 'Kofi', 'Ada', 'Yun', 'Omar', 'Grace', 'Pavel', 'Lucía', 'Hiro', 'Sven']; // nombres reservados para los personajes de la historia
 export const stars = p => { const w = p.wk || 0; return w >= 15 ? 3 : w >= 8 ? 2 : w >= 3 ? 1 : 0; }; // experiencia: soles trabajados
 
 export class Sim {
@@ -82,6 +82,7 @@ export class Sim {
   count(t, done = true) { return this.s.buildings.filter(b => b.type === t && (!done || b.prog >= 1)).length; }
   finish(b) { // obra terminada, la haga quien la haga
     const s = this.s, T = TYPES[b.type]; if (b.ok) return; b.prog = 1; b.ok = 1; s.stats.built++; this.recalc(); this.fx.push({ k: 'done', b });
+    const own = s.hero && this.idle().find(p => p.name === { ice: 'Nadia', green: 'Bruno', lab: 'Irina' }[b.type]); if (own && this.put(b, own.id)) this.fx.push({ k: 'toast', m: `${own.name} se encarga: ${T.name.toLowerCase()}`, tone: 'good' }); // cada cual lleva lo que ha pedido
     for (let i = 0; i < T.workers && this.idle().length > 1; i++) this.assign(b, 1);
     this.log(`${T.name}: obra terminada` + (T.workers && !this.crew(b).length ? '. Falta personal' : ''), 'good');
     if (b.type === 'ship' && !s.hero) this.launch();
@@ -235,13 +236,16 @@ export class Sim {
     if (M && M.g(s) >= M.n) { this.give(M.r); s.mission++; this.fx.push({ k: 'mission', m: M }); if (M.green) { s.terra.done = s.t; this.fx.push({ k: 'green' }); } }
     if (!s.people.length) { s.over = 'lose'; s.event = null; this.fx = this.fx.filter(f => f.k !== 'event'); this.fx.push({ k: 'lose' }); }
   }
+  skipTo(h) { // adelanta el reloj hasta esa hora sin que pase nada por el camino
+    const s = this.s, d = (h - s.t % 24 + 24) % 24; s.t += d; if (s.next) s.next.at += d; if (s.weather) { s.weather.start += d; s.weather.end += d; } for (const m of s.meteors) { m.t0 += d; m.t1 += d; } for (const e of s.exps) { e.start += d; e.end += d; } s.nextEvent += d; s.nextPod += d; if (s.nextAsk != null) s.nextAsk += d;
+  }
   asks() { // encargos de la gente
     const s = this.s, L = s.asks ??= []; s.nextAsk ??= s.t + 16;
     for (const a of [...L]) {
       const p = s.people.find(p => p.id === a.p), v = askView(a); if (!p) { L.splice(L.indexOf(a), 1); continue; } if (askDone(s, a) < v.n) continue;
       L.splice(L.indexOf(a), 1); s.stats.asks = (s.stats.asks || 0) + 1; this.give(v.r); p.mo = Math.min(100, p.mo + 30); p.wk = (p.wk || 0) + 2; for (const q of s.people) q.mo = Math.min(100, q.mo + 6); this.fx.push({ k: 'asked', a, p, r: v.r, t: v.t });
     }
-    if (s.t < s.nextAsk) return; s.nextAsk = s.t + 26 + R() * 18; if (s.people.length < 3 || s.hero && s.mission < 7) return;
+    if (s.t < s.nextAsk) return; s.nextAsk = s.t + 26 + R() * 18; if (s.people.length < 3 || s.hero && s.mission < CH.azul) return;
     const a = newAsk(this, this.spot); if (a) this.fx.push({ k: 'ask', p: s.people.find(p => p.id === a.p), v: askView(a) });
   }
   drop(k) { this.s.asks = this.s.asks.filter(a => a.k !== k); }

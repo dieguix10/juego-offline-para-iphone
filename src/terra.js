@@ -5,7 +5,7 @@ const R = Math.random, cnt = (s, t) => s.buildings.filter(b => b.type === t && b
 export const BARS = { heat: 'Calor', water: 'Agua', air: 'Aire', life: 'Vida' };
 export const newTerra = t => ({ heat: 0, water: 0, air: 0, life: 0, t0: t, seeds: 3, trees: [], rain: 0 });
 export const TERRA = [
-  { t: 'Levanta 2 fábricas de calor', d: 'Están en Construir, en la pestaña Verde.', g: s => cnt(s, 'heater'), n: 2, r: { parts: 25 }, w: 'site', say: ['Irina', 'He vuelto a mirar la espiral. No era un aviso ni una puerta: eran instrucciones. Alguien quiso despertar este planeta. Podemos terminarlo nosotros.'] },
+  { t: 'Levanta 2 fábricas de calor', d: 'Están en Construir, en la pestaña Verde.', g: s => cnt(s, 'heater'), n: 2, r: { parts: 25 }, w: 'site', say: ['Irina', 'He vuelto a mirar la espiral. No solo medía el agua: explica cómo hacer que vuelva. Alguien quiso despertar este planeta. Podemos terminarlo nosotros.'] },
   { t: 'Calienta Marte', d: 'Llega a 30 de calor. Mejorar las fábricas va más rápido.', g: bar('heat'), n: 30, r: { metal: 40, parts: 15 }, say: ['Bruno', 'Medio grado más desde ayer. Ya sé que no parece nada. A mí me ha hecho llorar un poco.'] },
   { t: 'Funde el hielo', d: 'Construye fundidores y llega a 25 de agua.', g: bar('water'), n: 25, r: { water: 40, parts: 10 }, say: ['Nadia', 'Bajo tus botas hay un océano congelado. Lleva tres mil millones de años esperando a que alguien encienda la calefacción.'] },
   { t: 'Haz respirable el aire', d: 'Los estanques de algas lo consiguen. Llega a 35 de aire.', g: bar('air'), n: 35, r: { oxygen: 40, sci: 20 }, say: ['Bruno', 'Las algas no piden mucho: agua, luz y que nadie las pise. A cambio, fabrican cielo.'] },
