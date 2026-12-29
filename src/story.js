@@ -20,6 +20,7 @@ export const STORY = [
   { id: 'hermes', a: 2, t: 'Entra en la base Hermes', d: 'Mejora antes tu equipo. Dentro hay algo grande.', g: f('hermes'), n: 1, r: { sci: 25, parts: 10 }, w: 'hermes', talk: 'aviso' },
   { id: 'lab', a: 2, t: 'Monta un laboratorio', d: 'Irina quiere descifrar la señal.', g: s => cnt(s, 'lab'), n: 1, r: { sci: 20 }, say: ['Irina', 'Montadme un laboratorio. La señal de los 88 minutos esconde algo, y yo ayudé a escribir a quien la emite.'] },
   { id: 'tec', a: 2, t: 'Investiga 3 tecnologías', d: 'La defensa te ayudará por las noches.', g: s => s.techs.length, n: 3, r: { parts: 15 }, say: ['Irina', 'Con tres tecnologías podré leer lo que MADRE no quiere que lea. Empezad por la defensa: de noche se agradece.'] },
+  { id: 'antena', a: 2, t: 'Gira la antena de Hermes', d: 'Está al este. Defiéndela mientras gira: si te alejas, se para.', g: s => Math.floor(s.hero.ant || 0), n: 100, r: { parts: 15, food: 15 }, w: 'antena', say: ['Irina', 'Ya sé por qué la Tierra no nos oye. MADRE giró la antena de Hermes hacia el suelo. Hay que ponerla otra vez mirando al cielo.'] },
   { id: 'gente', a: 2, t: 'Llega a 8 supervivientes', d: 'Hábitats, antena, cápsulas y expediciones.', g: s => s.people.length, n: 8, r: { metal: 40, parts: 10 }, talk: 'oferta' },
   { id: 'confesion', a: 3, t: 'Habla con ARES', d: 'Irina ha recuperado los cuatro segundos que faltaban. Vuelve a la nave.', g: f('confesion'), n: 1, r: { sci: 15 }, w: 'lander', say: ['Irina', 'He recuperado los cuatro segundos borrados. No os lo voy a contar yo. Ve a la nave y pregúntale a ARES.'] },
   { id: 'faro', a: 3, t: 'Llega hasta El Faro', d: 'El origen de la señal, al noroeste. Ve con nivel alto y botiquines.', g: f('faro'), n: 1, r: { parts: 40, sci: 40 }, w: 'faro', say: ['Irina', 'La señal sale del Faro, al noroeste. MADRE está ahí dentro. Y mis compañeros también.'] },
@@ -34,8 +35,9 @@ export const STORY = [
 export const CH = Object.fromEntries(STORY.map((c, i) => [c.id, i])); // posición de cada capítulo
 // Partidas anteriores a esta historia: 24 capítulos en otro orden
 const OLD = ['chatarra', 'lander', 'solar', 'hielo', 'noche', 'capsula', 'ice', 'oxy', 'azul', 'green', 'mine', 'rover', 'hermes', 'lab', 'tec', 'gente', 'faro', 'roja', 'bunker', 'reactor', 'lanzadera', 'ship', 'fin', 'sube'];
-export const VER = 2;
+export const VER = 3;
 export function migrate(s) {
-  const h = s.hero; if (h.sv === VER) return; s.mission = s.mission < OLD.length ? CH[OLD[s.mission]] : STORY.length + s.mission - OLD.length;
-  h.sv = VER; h.f.casa = 1; h.f.vieja = 1; if (s.mission > CH.confesion && !h.f.ares) h.f.ares = 'si'; if (s.mission === CH.noche) h.st.night = 0;
+  const h = s.hero; if (h.sv === VER) return; if (h.sv === 2) { h.sv = VER; if (s.mission >= CH.antena) { s.mission++; h.ant = 100; } return; } // la versión 3 añade la antena
+  s.mission = s.mission < OLD.length ? CH[OLD[s.mission]] : STORY.length + s.mission - OLD.length;
+  h.sv = VER; if (s.mission > CH.antena) h.ant = 100; h.f.casa = 1; h.f.vieja = 1; if (s.mission > CH.confesion && !h.f.ares) h.f.ares = 'si'; if (s.mission === CH.noche) h.st.night = 0;
 }

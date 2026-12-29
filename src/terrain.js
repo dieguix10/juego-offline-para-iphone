@@ -6,7 +6,7 @@ export const noise = (x, z) => { const i = Math.floor(x), j = Math.floor(z), u =
 export const LIMIT = 122;
 export const POIS = { // d: mazmorra a la que lleva
   capsula: { x: 46, z: -18, n: 'Cápsula de Nadia' }, azul: { x: -58, z: 30, n: 'Cueva azul', d: 'azul' }, hermes: { x: 72, z: 60, n: 'Base Hermes', d: 'hermes' },
-  faro: { x: -72, z: -82, n: 'El Faro', d: 'faro' }, roja: { x: 28, z: -92, n: 'Gruta roja', d: 'roja' }, bunker: { x: -100, z: 2, n: 'Búnker 7', d: 'bunker' }, grieta: { x: 10, z: -52, n: 'La Grieta', d: 'grieta' }, cola: { x: 27, z: 47, n: 'Cola de la nave' },
+  faro: { x: -72, z: -82, n: 'El Faro', d: 'faro' }, roja: { x: 28, z: -92, n: 'Gruta roja', d: 'roja' }, bunker: { x: -100, z: 2, n: 'Búnker 7', d: 'bunker' }, grieta: { x: 10, z: -52, n: 'La Grieta', d: 'grieta' }, cola: { x: 27, z: 47, n: 'Cola de la nave', s: [6, 15, 9] }, antena: { x: 91, z: -36, n: 'Antena de Hermes', s: [14, 26, 16] }, // s: radio llano, donde acaba la explanada y zona sin rocas grandes
 };
 const PL = Object.values(POIS);
 // Cráteres repartidos lejos de la base y de los lugares importantes: [x, z, radio]
@@ -15,7 +15,7 @@ function raw(x, z) {
   const d = Math.pow(x ** 4 + z ** 4, .25), r = clamp((d - 31) / 34, 0, 1), rim = Math.sin(clamp((d - 31) / 30, 0, 1) * Math.PI);
   let h = r * r * 13 * noise(x * .035 + 9, z * .035) + rim * 5 * noise(x * .09, z * .09 + 4) + r * 3 * noise(x * .22, z * .22) - (d > 95 ? (d - 95) * .02 : 0);
   for (const [a, b, r] of CR) { const q = Math.hypot(x - a, z - b) / r; if (q < 1.7) h += q < 1 ? (q * q * 1.35 - 1) * r * .2 : (1 - (q - 1) / .7) ** 2 * r * .07; }
-  for (const p of PL) { const c = p === POIS.cola, q = Math.hypot(x - p.x, z - p.z); if (q < (c ? 15 : 20)) { const k = clamp(c ? (q - 6) / 9 : (q - 8) / 12, 0, 1); h = lerp(3, h, k * k * (3 - 2 * k)); } }
+  for (const p of PL) { const c = p.s, q = Math.hypot(x - p.x, z - p.z); if (q < (c ? c[1] : 20)) { const k = clamp(c ? (q - c[0]) / (c[1] - c[0]) : (q - 8) / 12, 0, 1); h = lerp(3, h, k * k * (3 - 2 * k)); } }
   return h;
 }
 // Cuencas: los cráteres y dos hondonadas junto a la base tienen el borde nivelado, para que el agua no se salga cuando el hielo se funda. b es el fondo y h el nivel máximo
@@ -35,8 +35,8 @@ export function vista(x, z) {
 let seed = 4242; const rng = () => (seed = seed * 16807 % 2147483647) / 2147483647;
 export const ROCKS = [];
 while (ROCKS.length < 420) {
-  const x = rng() * 260 - 130, z = rng() * 260 - 130, d = Math.max(Math.abs(x), Math.abs(z)); if (d < 28.5 || PL.some(p => p !== POIS.grieta && p !== POIS.cola && Math.hypot(p.x - x, p.z - z) < 11)) continue;
+  const x = rng() * 260 - 130, z = rng() * 260 - 130, d = Math.max(Math.abs(x), Math.abs(z)); if (d < 28.5 || PL.some(p => p !== POIS.grieta && !p.s && Math.hypot(p.x - x, p.z - z) < 11)) continue;
   const s = Math.pow(rng(), 3) * (d > 40 ? 4.5 : 1.8) + .25, far = x < -24 && x > -80 && z > 2 && z < 48; ROCKS.push({ x, z, s: far ? Math.min(s, 1.4) : s, r: [rng() * 6, rng() * 6, rng() * 6], q: [.5 + rng() * .5, .7 + rng() * .4], c: rng() });
 }
-for (const k of ROCKS) if (Math.hypot(k.x - POIS.grieta.x, k.z - POIS.grieta.z) < 11 || Math.hypot(k.x - POIS.cola.x, k.z - POIS.cola.z) < 9 || Math.hypot(k.x - 16, k.z - 31) < 4) k.s = Math.min(k.s, .5); // la Grieta y la cola de la nave llegaron después: el resto de rocas sigue donde estaba en las partidas antiguas
+for (const k of ROCKS) if (Math.hypot(k.x - POIS.grieta.x, k.z - POIS.grieta.z) < 11 || PL.some(p => p.s && Math.hypot(k.x - p.x, k.z - p.z) < p.s[2]) || Math.hypot(k.x - 16, k.z - 31) < 4) k.s = Math.min(k.s, .5); // la Grieta y la cola de la nave llegaron después: el resto de rocas sigue donde estaba en las partidas antiguas
 export const w2 = (g, n = 1) => (g - GRID / 2) * 2 + n;

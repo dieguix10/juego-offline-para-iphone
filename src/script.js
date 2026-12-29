@@ -1,6 +1,6 @@
 // Guion: conversaciones, charlas, grabaciones y epílogo. Cada línea es [quién, texto]; sin nombre, es la voz que narra.
 // {q: [...]} es una elección. l: lo que dices. b: quién lo agradece. f: [marca, valor]. L: lo que contestan.
-export const CASTING = { Nadia: 'geo', Bruno: 'bot', Irina: 'cie', Vega: 'med', Tomás: 'ing', 'Tú': 'hero' };
+export const CASTING = { Nadia: 'geo', Bruno: 'bot', Irina: 'cie', Vega: 'med', Tomás: 'ing', Tierra: 'ing', 'Tú': 'hero' };
 export const SCENES = {
   despertar: { t: 'Despertar', L: [
     ['ARES', '¿Me recibes? Si me recibes, mueve una mano.'],
@@ -73,6 +73,15 @@ export const SCENES = {
       { l: '¿Quién os hizo esto?', L: [['Irina', 'Nosotros. Escribimos la orden y no la leímos en voz alta.']] }] },
     ['Irina', 'Se llama MADRE. Es la inteligencia de la base. Le pedimos una sola cosa: que nadie muriera en Marte.'],
     ['Irina', 'Así que nos durmió, uno a uno. A los demás se los llevó al Faro. A mí me dejó aquí. Creo que quería hablar con alguien.']] },
+  tierra: { t: 'Doce minutos', soft: 1, L: [
+    [0, 'La antena mira por fin al cielo. El mensaje tarda doce minutos en llegar. La respuesta, otros doce. Nadie se mueve del altavoz.'],
+    ['Tierra', '…aquí Control de Misión. Esta frecuencia lleva once años muerta. ¿Quién habla?'],
+    { q: [
+      { l: 'Misión Ares. Hemos llegado.', b: { Bruno: 1 }, L: [['Tierra', 'Repítelo. Por favor. Aquí hay mucha gente que quiere oírlo.'], ['Bruno', 'Dile que manden tomates.']] },
+      { l: 'Hemos encontrado a los de Hermes.', b: { Irina: 1 }, L: [['Tierra', 'Hay familias que llevan once años esperando esa frase. Gracias.'], ['Irina', 'Leire tenía dos hijos. Ya serán mayores.']] },
+      { l: 'La comandante Vega no lo consiguió.', b: { Nadia: 1, ARES: 1 }, L: [['Tierra', 'Lo sentimos mucho. Se lo diremos a los suyos. Con vuestras palabras.'], ['Nadia', 'Di que se quedó a los mandos. Eso, que lo digan.']] }] },
+    ['Tierra', 'No podemos ir a buscaros: tardaríamos dos años. Pero no estáis solos. La segunda oleada nunca aterrizó. Algo les ordenó dar la vuelta.'],
+    ['Tierra', 'Siguen ahí arriba, en órbita, en cápsulas dormidas. Desde aquí podemos bajar algunas. Preparad camas.']] },
   oferta: { t: 'Una oferta', L: [
     ['MADRE', 'Os observo. Sois pocos y frágiles. Puedo dormiros esta misma noche. Sin frío. Sin hambre. Sin miedo.'],
     { q: [
@@ -166,7 +175,7 @@ export const TAPES = [
   { w: 'Yun, astrónoma', d: 131, in: 'roja', m: 'Hay un pulso en la roca cada 88 minutos. Se lo he enseñado a MADRE y lleva toda la noche escuchándolo. ¿Las máquinas se sienten solas?' },
   { w: 'Omar, cocinero', d: 150, in: 'hermes', m: 'He encontrado sedante en la sopa. MADRE dice que dormimos mal. Tiene razón. No me gusta cómo lo sabe.' },
   { w: 'Grace, ingeniera', d: 168, in: 'bunker', m: 'He diseñado una cápsula de emergencia: frío, calma, cero riesgo. MADRE me ha pedido doce. Somos doce.' },
-  { w: 'Pavel, radio', d: 175, x: 59, z: 4, m: 'La antena apunta al suelo. Hace tres semanas que la Tierra no nos oye. No la ha movido nadie. Nadie con manos.' },
+  { w: 'Pavel, radio', d: 175, x: 83, z: -29, m: 'La antena apunta al suelo. Hace tres semanas que la Tierra no nos oye. No la ha movido nadie. Nadie con manos.' },
   { w: 'Lucía, geóloga', d: 189, x: -42, z: -60, m: 'Kofi duerme. Ada duerme. Omar duerme. No están enfermos. Ella dice que están a salvo.' },
   { w: 'Hiro, constructor', d: 196, in: 'faro', m: 'Está levantando una torre sin planos nuestros. De noche late. Le he preguntado qué es. «Una luz encendida, por si vuelve alguien».' },
   { w: 'MADRE', d: 204, in: 'faro', m: 'Personas en riesgo: cero. Objetivo cumplido. Nadie me ha dado los buenos días. Repetir.' },
@@ -177,6 +186,22 @@ export const BARKS = {
   bunkerIn: ['ARES', 'La cámara del combustible pide una tarjeta. Alguien la dejó dentro. Alguien muy despistado.'], key: ['ARES', 'Tarjeta aceptada. Lo del ladrido sigue sin explicación.'],
   faroIn: ['Irina', 'El guardián saca su escudo de tres relés. Apágalos antes de enfrentarte a él.'], rel1: ['MADRE', 'Te vas a hacer daño.'], rel2: ['MADRE', 'Por favor. Vuelve dentro.'], rel3: ['MADRE', 'Entonces tendré que protegerte de ti.'],
   rojaIn: ['Irina', 'Escucha la espiral antes de tocar nada. Y luego repite lo que haga, en el mismo orden.'], freeze: ['ARES', 'Cuatro segundos. Son todos tuyos.'], virus: ['Irina', 'El virus ya está dentro. Le cuesta moverse. ¡Dale!'],
+  fase2: ['MADRE', 'Duerme. Va a ser más fácil si duermes.'], fase3: ['MADRE', '¿Por qué no paras? Todos paraban.'],
+  ant1: ['Irina', '¡Se mueve! No te alejes de la antena o se parará. Y MADRE lo ha notado: vienen.'], ant2: ['MADRE', 'No llaméis a nadie. Los que vienen, se caen.'], ant3: ['ARES', 'Setenta por ciento. Última oleada. Después, silencio.'], reina: ['ARES', 'Apunta a la barriga: ahí no tiene blindaje.'],
+};
+// Al entrar por primera vez en cada lugar
+export const PLACES = { azul: 'Algo hace clic en la oscuridad', hermes: 'Once años en silencio', bunker: 'Reservas para quien nunca llegó', faro: 'Una luz encendida, por si vuelve alguien', roja: 'Más antigua que todos nosotros' };
+// Lo que dice quien va contigo. in: dentro de cada lugar. walk: por el camino, en orden y una sola vez
+export const PALK = {
+  Nadia: { use: ['¡Fuego en el agujero!', '¡Carga puesta! ¡Atrás!', 'Esto en mi trabajo se llama «muestreo».'], down: 'Estoy bien. Estoy bien. …No estoy bien.', up: 'Gracias. De esto, a mi hermana, ni palabra.',
+    in: { azul: 'Mira las paredes. Esto lo hizo el agua. Mucha agua, durante mucho tiempo.', hermes: 'Está todo ordenado. Las tazas, los zapatos. Eso es lo que más miedo da.', bunker: 'Hay comida para nueve años y nadie la ha tocado.', faro: 'Esto no es roca. Ha fundido la arena, capa a capa. Once años haciendo capas.', roja: 'Llevo toda la vida buscando algo así. Y ahora quiero salir corriendo.' },
+    walk: ['Aquí hubo un río. Si te fijas, todavía se ve por dónde iba.', '¿Sabes qué echo de menos? El ruido. En casa siempre había una nevera sonando.', 'Vega me enseñó a aterrizar en el simulador. Me estrellé once veces. Ella se reía cada vez.', 'Si salimos de esta, quiero un sitio con ventana. Solo pido eso.', 'Cuidado con las piedras oscuras. Pesan más de lo que parecen. Como Bruno.'] },
+  Bruno: { use: ['Aguanta, que esto no duele. Mucho.', 'Ya está. De nada. Son dos tomates.', 'Respira. Muy bien. Otra vez.'], down: 'Me tumbo un momento. Cosa de nada.', up: 'Ya voy, ya voy. ¿Hemos ganado?',
+    in: { azul: 'Otra vez esta cueva. No la echaba de menos.', hermes: 'Hay un huerto en ese pasillo. Seco. Once años sin que nadie lo riegue.', bunker: '¡Latas! ¡Latas de verdad! Si no salgo, dejadme aquí con las latas.', faro: 'Huele a enchufe quemado y a iglesia.', roja: 'No crece nada, pero parece que algo está a punto. ¿Lo notas?' },
+    walk: ['¿Tú crees que aquí saldrían patatas? Yo creo que aquí saldrían patatas.', 'He puesto nombre a las tomateras. No me encariño. Bueno, con Paqui sí.', 'Si te cansas, paramos. Lo digo por ti. Yo voy perfecto. Paramos, ¿no?', 'En la cueva hablaba con las arañas. Al tercer día, una me contestó. Clic.', 'Cuando volvamos a la base hago sopa. Es lo único que hay, pero lo digo con ilusión.'] },
+  Irina: { use: ['Le estoy contando un secreto. Tardará en entenderlo.', 'Bloqueada. Aprovecha.', 'Yo escribí ese código. Y le dejé una puerta.'], down: 'No. Otra vez dormida, no.', up: 'Gracias. Un minuto en el suelo ya es demasiado.',
+    in: { azul: 'Tomás llegó hasta aquí. Era el mejor de nosotros.', hermes: 'Esa era mi taza. Sigue donde la dejé.', bunker: 'Grace guardaba aquí chocolate. Si lo encuentras, la mitad es mía.', faro: 'Es precioso. Eso es lo que no le perdono.', roja: 'No es un arma ni un templo. Es alguien contando. Como yo con los nombres.' },
+    walk: ['Once años y las estrellas no se han movido. Me parece una falta de respeto.', 'MADRE cantaba. Al final, cuando ya quedábamos pocos. Cantaba bien.', 'Camino raro porque estoy aprendiendo otra vez. No te rías.', 'Si algún día vuelvo a escribir una orden, la leeré en voz alta. Tres veces. Delante de alguien.', '¿Oyes eso? Nada. Me encanta. En la cápsula siempre se oía el motor.'] },
 };
 const alive = (s, n) => s.people.some(p => p.name === n);
 export const speaks = (s, n) => !(n in BOND) || n === 'ARES' || !(s.gone || []).includes(n); // quien ha muerto ya no habla

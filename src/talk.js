@@ -3,8 +3,9 @@ import { ACTS, STORY } from './story.js';
 import { BOND, CASTING, SCENES, TAPES, TRUST, epilogue, speaks } from './script.js';
 import { blip, play } from './audio.js';
 const $ = q => document.querySelector(q), wait = t => new Promise(r => setTimeout(r, t));
-const COL = { ARES: '#8adcff', MADRE: '#ff8d72', Nadia: '#ffc07a', Bruno: '#a9dc74', Irina: '#cfa6ff', Vega: '#fbf1e8' };
+const COL = { ARES: '#8adcff', MADRE: '#ff8d72', Nadia: '#ffc07a', Bruno: '#a9dc74', Irina: '#cfa6ff', Vega: '#fbf1e8', Tierra: '#9ec5ff' };
 const TIMES = ['Uno', 'Dos', 'Tres', 'Cuatro', 'Cinco'];
+const CUTS = { '!llega': 'arrive', '!guardian': 'guard', '!cae': 'collapse', '!reina': 'swarm', '!antena': 'signal', '!luces': 'lights' }, FAST = ['!llega', '!guardian', '!cae', '!reina']; // las de FAST no esperan a que haya calma
 export class Teller {
   constructor(o) { Object.assign(this, o); this.now = null; this.late = null; $('#talk').addEventListener('click', e => { if (!e.target.closest('button')) this.next(); }); } // o: { faces(), game() → {adv, sim, view}, clear(), save() }
   get on() { return !!this.now; }
@@ -12,17 +13,17 @@ export class Teller {
   reset() { this.now?.stop?.(); this.now = null; this.late = null; for (const k of ['#talk', '#cine', '#card']) $(k).hidden = true; document.body.classList.remove('scene', 'dim'); $('#talk .ask').innerHTML = ''; $('#talk').classList.remove('q', 'full'); this.black(0, 0); this.cap(); this.view?.av.sv.talk(null); }
   get adv() { return this.game().adv; }
   get view() { return this.game().view; }
-  face(n) { const f = this.faces(); return n === 'MADRE' ? '<span class="face mother"></span>' : n === 'ARES' ? '<span class="face ares"></span>' : `<img class="face" src="${f[CASTING[n]] || f.ing}" alt="">`; }
+  face(n) { const f = this.faces(); return n === 'MADRE' ? '<span class="face mother"></span>' : n === 'ARES' ? '<span class="face ares"></span>' : n === 'Tierra' ? '<span class="face earth"></span>' : `<img class="face" src="${f[CASTING[n]] || f.ing}" alt="">`; }
   black(v, t = .8) { const e = $('#fade'); e.style.transition = t ? `opacity ${t}s` : 'none'; e.style.opacity = v; }
   flash(v) { const e = $('#flash'); e.style.transition = 'none'; e.style.opacity = v; void e.offsetWidth; e.style.transition = 'opacity .9s'; e.style.opacity = 0; }
   open(o) { this.now = o; this.clear(); document.body.classList.add('scene'); }
   close(id) { this.now = null; for (const k of ['#talk', '#cine', '#card']) $(k).hidden = true; document.body.classList.remove('scene', 'dim'); this.view.av.sv.talk(null); if (id) { this.adv?.told(id); this.save(); } }
   cap(who, m) { const e = $('#cap'); e.className = who ? 'who' : ''; e.innerHTML = m ? (who ? `<b style="color:${COL[who] || '#fbf1e8'}">${who}</b>` : '') + m : ''; if (m) { e.style.animation = 'none'; void e.offsetWidth; e.style.animation = ''; if (who) blip(who, 5); } }
   // --- lo siguiente que hay que contar
-  chapter(M) { const i = STORY.indexOf(M), P = STORY[i - 1], q = this.adv.h.q, put = x => { if (!q.includes(x)) q.push(x); }; if (P && P.a !== M.a) put('#' + M.a); if (M.night) put('!noche'); if (M.talk) put(M.talk); this.late = M.say || null; }
+  chapter(M) { const i = STORY.indexOf(M), P = STORY[i - 1], q = this.adv.h.q, put = x => { if (!q.includes(x)) q.push(x); }; if (P && P.a !== M.a) put('#' + M.a); if (P?.id === 'reactor') put('!luces'); if (M.night) put('!noche'); if (M.talk) put(M.talk); this.late = M.say || null; }
   tick(free) {
-    const A = this.adv; if (this.now) return; if (!A || !free || A.run) return; const id = A.h.q[0]; if (!id) { if (this.late) { const l = this.late; this.late = null; this.radio(...l); } return; }
-    if (!A.d && (A.combat > 1.6 || A.foes.some(e => e.on && Math.hypot(e.x - A.x, e.z - A.z) < 20))) return; if (id === '!caida') return this.fall(); if (id === '!noche') return this.night(); if (id[0] === '#') return this.card(+id[1]); if (!SCENES[id]) { A.told(id); return; } this.scene(id);
+    const A = this.adv; if (this.now) return; if (!A || !free || A.run) return; const id = A.h.q.find(q => FAST.includes(q)) || A.h.q[0]; if (!id) { if (this.late) { const l = this.late; this.late = null; this.radio(...l); } return; }
+    if (FAST.includes(id)) return this.short(id); if (!A.d && (A.combat > 1.6 || A.foes.some(e => e.on && Math.hypot(e.x - A.x, e.z - A.z) < 20))) return; if (id === '!caida') return this.fall(); if (CUTS[id]) { if ((id === '!antena' || id === '!luces') && A.d) return; return this.short(id); } if (id === '!noche') return this.night(); if (id[0] === '#') return this.card(+id[1]); if (!SCENES[id]) { A.told(id); return; } this.scene(id);
   }
   // --- cine
   cut(run) { $('#cine').hidden = false; run({ line: (w, m) => this.cap(w, m), black: v => this.black(v, 0), flash: v => this.flash(v), sound: play }); }
@@ -30,6 +31,11 @@ export class Teller {
   async night() {
     const n = { k: 'cut' }; this.black(1, .7); this.cap(); this.open(n); await wait(750); if (this.now !== n) return; const A = this.adv, sv = this.view.av.sv; A.nightfall(); this.view.t.set(A.x, 0, A.z); const T = [.3, 3.6, 8.6]; n.skip = () => sv.skip();
     this.cut(ui => sv.night({ ...ui, lines: SCENES.noche.L.map((l, i) => [T[i], ...l]), done: () => { this.cap(); this.black(1, 0); A.told('noche'); this.close('!noche'); this.look(-A.foes.reduce((s, e) => s + e.x, 0), -A.foes.reduce((s, e) => s + e.z, 0)); setTimeout(() => this.black(0, .8), 60); } })); this.black(0, .8);
+  }
+  place(n, m) { const e = $('#card'); if (!n) { e.hidden = true; return; } e.className = 'place'; e.innerHTML = `<h2>${n}</h2><p>${m || ''}</p>`; e.hidden = false; }
+  async short(id) { // escena corta en mitad de la partida
+    const n = { k: 'cut' }, sv = this.view.av.sv, soft = id === '!antena' || id === '!luces', out = () => { this.cap(); this.place(); if (soft) { this.black(1, 0); setTimeout(() => this.black(0, .7), 60); } this.close(id); if (id === '!guardian' || id === '!reina') { const e = this.adv?.foes.find(e => e.k === (id === '!reina' ? 'queen' : 'boss')); if (e) this.look(this.adv.x - e.x, this.adv.z - e.z); } if (id === '!reina') this.adv.bark('reina'); };
+    this.cap(); this.open(n); if (soft) { this.black(1, .4); await wait(430); if (this.now !== n) return; } n.skip = () => sv.skip(); $('#cine').hidden = false; const ok = sv[CUTS[id]]({ line: (w, m) => this.cap(w && !speaks(this.adv.g.s, w) ? 0 : w, w && !speaks(this.adv.g.s, w) ? '' : m), black: v => this.black(v, 0), flash: v => this.flash(v), sound: play, place: (a, b) => this.place(a, b), done: out }); if (ok === false) return out(); if (soft) this.black(0, .6);
   }
   look(x, z) { if (x || z) this.view.yaw = Math.atan2(x, z); } // cámara detrás del personaje, mirando a lo que importa
   async card(a) {

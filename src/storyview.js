@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { SPR } from './materials.js';
 import { Kit, BUILD, cached, personModel } from './models.js';
 import { POIS, height } from './terrain.js';
-import { TAPES, CASTING } from './script.js';
+import { TAPES, CASTING, PLACES } from './script.js';
 import { CH } from './story.js';
 const PI = Math.PI, H = PI / 2, V = new THREE.Vector3(), W = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ss = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }, rnd = (a, b) => a + Math.random() * (b - a), hyp = Math.hypot;
 const hot = (c, k) => new THREE.Color(c).multiplyScalar(k), glowS = (c, k, s) => { const o = new THREE.Sprite(new THREE.SpriteMaterial({ map: SPR.glow, color: hot(c, k), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); o.scale.setScalar(s); return o; };
@@ -37,6 +37,7 @@ export const ITEMS = {
 };
 let bubble; const bub = () => { if (!bubble) { const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 96; c.height = 80; x.fillStyle = '#f7ebdd'; x.beginPath(); x.roundRect(6, 6, 84, 50, 22); x.fill(); x.beginPath(); x.moveTo(36, 52); x.lineTo(48, 74); x.lineTo(58, 52); x.fill(); x.fillStyle = '#20100f'; for (const a of [28, 48, 68]) { x.beginPath(); x.arc(a, 31, 6.5, 0, 7); x.fill(); } bubble = new THREE.CanvasTexture(c); bubble.colorSpace = THREE.SRGBColorSpace; } const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubble, transparent: true, depthWrite: false, fog: false })); s.scale.set(.72, .6, 1); s.position.y = 1.52; return s; };
 
+const RAY = new THREE.BoxGeometry(1, 1, 1).translate(0, 0, .5), FLOOR = new THREE.PlaneGeometry(1, 1).rotateX(-H).translate(0, 0, .5), RING = new THREE.RingGeometry(.93, 1, 80).rotateX(-H), WALL = new THREE.CylinderGeometry(1, 1, .8, 80, 1, true).translate(0, .4, 0);
 export class StoryView {
   constructor(av) {
     this.av = av; this.v = av.v; this.cut = null; this.two = null; this.lie = 0;
@@ -44,7 +45,7 @@ export class StoryView {
     this.halo = glowS(0xff5a30, 1, 1); this.v.scene.add(this.pulse, this.halo); this.pulse.visible = this.halo.visible = false;
   }
   load() {
-    const A = this.av.adv; this.endCut(); this.two = null; this.lie = 0; this.pulse.visible = this.halo.visible = false; this.npc = new Map(); this.tapes = new Map(); this.grave = null; if (!A) return; const out = this.av.outd, p = POIS.faro, y = height(p.x, p.z); this.pulse.position.set(p.x, y + 17, p.z - 3.8); this.halo.position.set(p.x, y + 18, p.z - 3.8);
+    const A = this.av.adv; this.endCut(); this.two = null; this.lie = 0; this.pulse.visible = this.halo.visible = false; this.npc = new Map(); this.tapes = new Map(); this.rays = new Map(); this.rings = new Map(); this.grave = this.dish = null; if (!A) return; const out = this.av.outd, p = POIS.faro, y = height(p.x, p.z); this.pulse.position.set(p.x, y + 17, p.z - 3.8); this.halo.position.set(p.x, y + 18, p.z - 3.8);
     this.litter = LITTER.map(([x, z, k], i) => { const o = cached('lit' + k, () => SCRAPS[k]().out()); o.position.set(x, height(x, z), z); o.rotation.y = i * 1.7; out.add(o); return o; });
   }
   model(k, i, d) { // objetos dentro de los lugares
@@ -58,8 +59,8 @@ export class StoryView {
     if (i.k === 'exit' && i.hid) { o.visible = false; return true; } if (i.k === 'goal' && A.d.key === 'roja') { o.visible = true; o.rotation.y = T * (A.echo ? .5 : .12); return true; } return false;
   }
   cast(dt, T) { // personajes que esperan o hablan
-    const av = this.av, A = av.adv, d = A.d; av.sync(this.npc, A.cast.map(c => ({ ...c, id: c.who })), c => { const o = personModel(CASTING[c.who], 0); o.scale.setScalar(1.3); const b = bub(); b.name = 'bub'; o.add(b); o.L = [-1, 1].map(s => o.getObjectByName('leg' + s)); o.M = [-1, 1].map(s => o.getObjectByName('arm' + s)); o.bub = b; o.rotation.y = Math.atan2(A.x - c.x, A.z - c.z); return o; });
-    for (const c of A.cast) { const o = this.npc.get(c.who); if (!o) continue; const talk = this.who === c.who, q = hyp(A.x - c.x, A.z - c.z), a = Math.atan2(A.x - c.x, A.z - c.z); o.position.set(c.x, av.y(c.x, c.z) + Math.sin(T * 1.9 + c.x) * .012, c.z); if (q < 14) o.rotation.y += Math.atan2(Math.sin(a - o.rotation.y), Math.cos(a - o.rotation.y)) * Math.min(1, dt * 4); o.bub.visible = !!c.chat && q < 26 && !this.two; o.bub.position.y = 1.52 + Math.sin(T * 2.6) * .04;
+    const av = this.av, A = av.adv, d = A.d; av.sync(this.npc, A.cast.map(c => ({ ...c, id: c.who })), c => { const o = personModel(CASTING[c.who], 0); o.scale.setScalar(1.3); const g = cached('gun'); g.position.set(.19, .68, .36); g.name = 'gun'; g.visible = false; o.add(g); o.ph = 0; const b = bub(); b.name = 'bub'; o.add(b); o.L = [-1, 1].map(s => o.getObjectByName('leg' + s)); o.M = [-1, 1].map(s => o.getObjectByName('arm' + s)); o.bub = b; o.rotation.y = Math.atan2(A.x - c.x, A.z - c.z); return o; });
+    for (const c of A.cast) { const o = this.npc.get(c.who); if (!o) continue; if (c.pal && !this.two && !c.spot) { this.palFrame(o, c, dt, T); continue; } if (c.pal) { o.rotation.x = 0; o.getObjectByName('gun').visible = false; o.L[0].rotation.x = o.L[1].rotation.x = 0; } const talk = this.who === c.who, q = hyp(A.x - c.x, A.z - c.z), a = Math.atan2(A.x - c.x, A.z - c.z); o.position.set(c.x, av.y(c.x, c.z) + Math.sin(T * 1.9 + c.x) * .012, c.z); if (q < 14) o.rotation.y += Math.atan2(Math.sin(a - o.rotation.y), Math.cos(a - o.rotation.y)) * Math.min(1, dt * 4); o.bub.visible = !!c.chat && q < 26 && !this.two; o.bub.position.y = 1.52 + Math.sin(T * 2.6) * .04;
       const t = Math.min(1, dt * 7); o.M[0].rotation.x = lerp(o.M[0].rotation.x, talk ? -.75 + Math.sin(T * 5.2) * .3 : -.05, t); o.M[1].rotation.x = lerp(o.M[1].rotation.x, talk ? -.45 + Math.sin(T * 4.1 + 2) * .35 : -.05, t); o.M[0].rotation.z = -.1; o.M[1].rotation.z = .1; }
     if (!d) {
       const L = TAPES.map((t, n) => ({ ...t, id: n })).filter(t => t.x != null && !A.h.tapes.includes(t.id) && hyp(t.x - A.x, t.z - A.z) < 70); av.sync(this.tapes, L, t => { const o = ITEMS.tape(); o.position.set(t.x, height(t.x, t.z), t.z); o.scale.setScalar(1.5); return o; }); for (const o of this.tapes.values()) o.getObjectByName('pulse').material.opacity = .45 + Math.sin(T * 5) * .4;
@@ -67,11 +68,23 @@ export class StoryView {
       if (A.g.s.mission <= CH.azul && Math.random() < dt * 12) { const n = Math.floor(Math.random() * 4), [x, z] = [[21, 36], [24, 38.5], [POIS.cola.x + 2, POIS.cola.z], [16.5, 39]][n]; if (hyp(x - A.x, z - A.z) < 60) { this.v.puff(x + rnd(-.4, .4), height(x, z) + .4, z + rnd(-.4, .4), 1, { c: 0x2a2022, s: n === 2 ? 1.5 : .8, v: .5, up: 5, life: 3.4, o: .6 }); this.v.puff(x + rnd(-.4, .4), height(x, z) + .3, z + rnd(-.4, .4), 1, { c: 0xff8a34, a: 1, s: .5, v: .5, up: 3, life: .6 }); } }
     } else for (const o of this.tapes.values()) o.visible = false;
   }
+  palFrame(o, c, dt, T) { // compañero en marcha: camina, apunta y, si cae, se queda en el suelo
+    const A = this.av.adv, run = Math.min(1, c.mv / 4); o.visible = !A.driving && !this.hideHero; o.bub.visible = false; o.ph += dt * Math.min(c.mv, 8) * 1.9; const w = Math.sin(o.ph) * run, dn = c.down > 0; o.fall = lerp(o.fall || 0, dn ? 1 : 0, Math.min(1, dt * 6)); o.position.set(c.x, this.av.y(c.x, c.z) + Math.abs(Math.cos(o.ph)) * .09 * run + .22 * o.fall, c.z); o.rotation.order = 'YXZ'; o.rotation.set(run * .11 - 1.5 * o.fall, c.a, 0);
+    o.L[0].rotation.x = w * .85; o.L[1].rotation.x = -w * .85; const g = o.getObjectByName('gun'); g.visible = c.foe && !dn; o.M[1].rotation.set(c.foe ? -1.32 : w * .7, 0, c.foe ? 0 : .1); o.M[0].rotation.set(c.foe ? -1.2 : -w * .7, 0, c.foe ? .55 : -.1);
+    if (c.mv > 2 && !A.d && (o.st = (o.st || 0) + c.mv * dt) > .9) { o.st = 0; this.v.foot(c.x, c.z, c.a); } if (dn && Math.random() < dt * 6) this.v.puff(c.x, this.av.y(c.x, c.z) + .5, c.z, 1, { c: 0xff7a5a, a: 1, s: .16, v: .3, up: 2.4, life: 1 }); }
+  world(dt, T) { // antena, rayos del guardián, ondas y máquinas bloqueadas
+    const av = this.av, A = av.adv, v = this.v; if (!A.d) { const o = this.dish ??= av.outd.children.map(c => c.getObjectByName('dish')).find(Boolean); if (o) { const k = this.cut?.dish ?? ss(0, 1, (A.g.s.mission > CH.antena ? 100 : A.h.ant || 0) / 100); o.rotation.set(lerp(2.35, .5, k), lerp(-.6, 1.5, k), 0, 'YXZ'); if (A.dishOn && A.h.ant > 0 && A.h.ant < 100 && Math.random() < dt * 9) { const p = POIS.antena; v.puff(p.x + rnd(-1, 1), height(p.x, p.z) + 5.4, p.z + rnd(-1, 1), 1, { c: 0xffc070, a: 1, s: .16, v: 1.6, g: 4, life: .7 }); } } }
+    const S = []; for (const e of A.foes) { if (e.stun > 0 && Math.random() < dt * 18) v.puff(e.x + rnd(-.6, .6), av.y(e.x, e.z) + rnd(.4, 2), e.z + rnd(-.6, .6), 1, { c: 0xc49aff, a: 1, s: .16, v: .8, life: .4 }); if (e.k !== 'boss') continue; const o = av.foes.get(e.id); if (o) { const q = o.open = lerp(o.open || 0, e.open > 0 ? 1 : 0, Math.min(1, dt * 6)), z = o.doze = A.d?.key === 'faro' ? lerp(o.doze ?? 1, A.left('rel') || !A.h.f.gd ? 1 : 0, Math.min(1, dt * 1.6)) : 0; o.position.y -= .55 * q + .95 * z; if (!o.core) { o.core = glowS(0xffc04a, 1.6, 1); o.core.position.set(0, 2.7, 1.5); o.add(o.core); } o.core.visible = q > .05; o.core.scale.setScalar(q * (4.4 + Math.sin(T * 14) * .7)); if (e.open > 0 && Math.random() < dt * 24) v.puff(e.x + rnd(-1, 1), 2.4, e.z + rnd(-1, 1), 1, { c: 0xffb040, a: 1, s: .24, v: 2.2, up: 2, life: .6 }); }
+      if (e.sw) for (let i = 0; i < e.sw.n; i++) S.push({ id: e.id * 10 + i, x: e.x, z: e.z, a: e.sw.a + i / e.sw.n * PI * 2, l: e.sw.L[i] || 12, on: e.sw.w <= 0 }); }
+    const add = (c, k, o) => new THREE.MeshBasicMaterial({ color: hot(c, k), transparent: true, opacity: o, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }); av.sync(this.rays ??= new Map(), S, () => { const g = new THREE.Group(); g.add(new THREE.Mesh(RAY, add(0xffd0b0, 3, 1)), new THREE.Mesh(RAY, add(0xff3a1c, 1.6, .5)), new THREE.Mesh(FLOOR, add(0xff3a1c, 1, .5))); return g; });
+    for (const s of S) { const g = this.rays.get(s.id), [a, b, f] = g.children, w = s.on ? 1 : .22, j = 1 + Math.sin(T * 60) * .12; g.position.set(s.x, 0, s.z); g.rotation.y = s.a; a.position.y = b.position.y = 1.15; a.scale.set(.13 * w * j, .13 * w * j, s.l); b.scale.set(.5 * w * j, .5 * w * j, s.l); f.position.y = .05; f.scale.set(s.on ? 1.9 : 1.1, 1, s.l); f.material.opacity = s.on ? .55 : .3 + Math.sin(T * 24) * .16; if (s.on && Math.random() < dt * 40) v.puff(s.x + Math.sin(s.a) * s.l, 1.1, s.z + Math.cos(s.a) * s.l, 1, { c: 0xff9a4a, a: 1, s: .28, v: 3.4, g: 3, life: .5 }); }
+    av.sync(this.rings ??= new Map(), A.rings || [], () => { const g = new THREE.Group(); g.add(new THREE.Mesh(RING, add(0xff5a2a, 1.8, .9)), new THREE.Mesh(WALL, add(0xff5a2a, .8, .3))); return g; }); for (const r of A.rings || []) { const g = this.rings.get(r.id), k = clamp((15 - r.r) / 5, 0, 1); g.position.set(r.x, .06, r.z); g.scale.set(r.r, 1, r.r); g.children[0].material.opacity = .9 * k; g.children[1].material.opacity = .3 * k; }
+  }
   beam(T) { // El Faro: de noche late una vez cada 88 minutos de reloj
     const A = this.av.adv, s = A?.g.s, C = this.cut, on = A && !A.d && (C ? C.beam : s.mission >= CH.noche && A.h.f.madre !== 'off' && (A.h.f.noche || A.h.f.vieja)); if (!on) { this.pulse.visible = this.halo.visible = false; return; }
     const ph = C ? (C.t + (C.beam.p ?? 1.6)) % 2.6 / 2.6 : s.t * 60 % 88 / 88, k = Math.exp(-ph * 4.5) * ss(0, .05, ph) * (this.cut ? 1 : clamp((this.v.ni - .25) * 1.6, 0, 1)) * (1 - this.v.storm * .8); this.pulse.visible = this.halo.visible = k > .01; this.pulse.material.uniforms.o.value = k * (this.cut ? 1.25 : .7); this.pulse.material.uniforms.t.value = T; this.halo.material.opacity = Math.min(1, k * 1.2); this.halo.scale.setScalar(26 + k * 60);
   }
-  frame(dt, T) { this.beam(T); if (!this.av.adv) return; this.cast(dt, T); if (this.rise && (this.lie -= dt / 1.4) <= 0) { this.lie = 0; this.rise = false; } }
+  frame(dt, T) { this.beam(T); if (!this.av.adv) return; this.world(dt, T); this.cast(dt, T); if (this.rise && (this.lie -= dt / 1.4) <= 0) { this.lie = 0; this.rise = false; } }
   // --- cámara de conversación: por encima del hombro si la otra persona está delante; si es por radio, frente a tu personaje
   talk(who, npc) { this.who = who; if (npc === undefined) { this.two = null; return; } this.two = { npc: npc || null, t: 0, yaw: this.free(npc) }; }
   free(npc) { // busca un ángulo sin rocas, paredes ni edificios de por medio
@@ -90,7 +103,7 @@ export class StoryView {
     const c = this.cut; if (!c) return; c.t += dt; if (c.i < 0 || (c.u += dt) >= c.shots[c.i].d) { c.i++; c.u = 0; if (c.i >= c.shots.length) { this.endCut(); c.done?.(false); return; } c.shots[c.i].on?.(); }
     while (c.lines.length && c.t >= c.lines[0][0]) { const l = c.lines.shift(); c.line(l[1], l[2]); } const S = c.shots[c.i]; S.f(clamp(c.u / S.d, 0, 1), c.u, dt); this.v.t.set(this.v.cam.position.x, 0, this.v.cam.position.z);
   }
-  at(x, y, z, a, b, c, sh = 0) { const p = this.v.cam.position; p.set(x + rnd(-sh, sh), Math.max(y, height(x, z) + .7) + rnd(-sh, sh), z + rnd(-sh, sh)); this.v.cam.lookAt(a + rnd(-sh, sh) * .4, b, c); }
+  at(x, y, z, a, b, c, sh = 0) { const p = this.v.cam.position; p.set(x + rnd(-sh, sh), Math.max(y, this.av.adv?.d ? .3 : height(x, z) + .7) + rnd(-sh, sh), z + rnd(-sh, sh)); this.v.cam.lookAt(a + rnd(-sh, sh) * .4, b, c); }
   intro(ui) { // la caída: la nave entra, se parte y se estrella; el módulo queda donde empezará la base
     const v = this.v, A = this.av.adv, dir = new THREE.Vector3(.5, 0, .866), ship = new THREE.Group(), cap = cached('blander', BUILD.lander), tail = cached('tail', TAIL), fire = [glowS(0xff8a3a, 3, 7), glowS(0xffd9a0, 4, 3)]; tail.position.y = 3; ship.add(cap, tail, ...fire); ship.scale.setScalar(1.15); fire.forEach(f => { f.position.y = -.2; }); v.scene.add(ship); const e = [...v.b.values()].find(e => e.b.type === 'lander'), hide = b => { if (e) e.g.visible = !b; }; hide(true); this.av.hero.visible = false; this.hideHero = true;
     const pos = (s, o = W) => { const q = 1 - s; return o.copy(dir).multiplyScalar(210 * q).setY(1 + 104 * Math.pow(q, 1.12)); }, vel = new THREE.Vector3(), bits = []; let s = 0, split = 0;
@@ -115,5 +128,47 @@ export class StoryView {
       { d: 4.4, f: k => { const a = .5 + k * .35, d = 44 - k * 7; this.at(F.x + Math.sin(a) * d, height(F.x, F.z) + 7 + k * 5, F.z + Math.cos(a) * d, F.x, height(F.x, F.z) + 16 + k * 4, F.z); } },
       { d: 4.2, on: () => ui.sound('alarm'), f: (k, u, dt) => { for (const e of A.foes) { const q = hyp(e.x, e.z); if (q > 24) { e.x -= e.x / q * dt * 2.6; e.z -= e.z / q * dt * 2.6; } e.a = Math.atan2(-e.x, -e.z); } const q = A.foes.reduce((o, e) => o + hyp(e.x, e.z) / A.foes.length, 0), X = c.x / r, Z = c.z / r, d = q + lerp(12.5, 9.5, k); this.at(X * d + Z * 1.2, height(X * d, Z * d) + 3.4, Z * d - X * 1.2, X * q * .5, 1.3, Z * q * .5); } },
     ], { h: null, beam: {}, line: ui.line, lines: ui.lines, done: ui.done });
+  }
+  // --- escenas cortas: devuelven false si no se pueden ver
+  back(x, z, s, c, m) { const A = this.av.adv; let r = 0; while (r < m && !A.blocked(x + s * (r + .3), z + c * (r + .3), .35)) r += .3; return r; } // cuánto hueco hay en esa dirección
+  wide(x, z, a, m = 7.6) { let b = a, bs = 0; for (const o of [0, .4, -.4, .8, -.8, 1.3, -1.3, 1.9, -1.9, 2.6, -2.6, 3.14]) { const r = this.back(x, z, Math.sin(a + o), Math.cos(a + o), 9); if (r > bs + .3) { bs = r; b = a + o; } if (r >= m) break; } return [b, Math.max(4.6, Math.min(8.4, bs))]; } // el lado con más espacio para la cámara
+  arrive(ui) { // la primera vez que entras en un lugar: la cámara sube desde el suelo hasta su sitio
+    const A = this.av.adv, d = A.d; if (!d) return false; const end = this.v.yaw, E = d.items.find(i => i.k === 'exit'); A.ang = E ? Math.atan2(A.x - E.x, A.z - E.z) : A.ang;
+    this.play([{ d: 3.8, on: () => ui.place(POIS[d.key].n, PLACES[d.key]), f: k => { const q = ss(0, 1, k), a = end + (1 - q) * 2.5, r = lerp(2.5, 9.5, q * q); this.at(A.x + Math.sin(a) * r, lerp(.75, 11.5, q * q), A.z + Math.cos(a) * r, A.x, lerp(1.5, .8, q), A.z); } }], { lines: [], done: ui.done });
+  }
+  guard(ui) { // el guardián se levanta
+    const A = this.av.adv, e = A.foes.find(e => e.k === 'boss'); if (!e || !A.d) return false; const a = Math.atan2(A.x - e.x, A.z - e.z), l = hyp(A.x - e.x, A.z - e.z), s = Math.sin(a), c = Math.cos(a), [a1, r] = this.wide(e.x, e.z, a), s1 = Math.sin(a1), c1 = Math.cos(a1), b = this.back(A.x, A.z, s, c, 3.4); e.a = a; const go = () => { this.v.shake = .5; ui.sound('roar'); };
+    this.play([
+      { d: 2.8, on: () => { ui.sound('rumble'); this.hideHero = true; }, f: k => { e.mv = 0; this.at(e.x + s1 * r + c1 * (.9 - k), .5, e.z + c1 * r - s1 * (.9 - k), e.x, lerp(1.2, 3.3, ss(.1, .9, k)), e.z); } },
+      { d: 2.9, on: () => { this.hideHero = false; go(); ui.place('Guardián de MADRE', 'Un solo encargo: que nadie salga'); }, f: k => { const q = l + b - k * .4, u = b < 2 ? 4.6 : 2.4, w = b < 2 ? .4 : 1.5; this.at(e.x + s * q - c * w, u, e.z + c * q + s * w, e.x + s * 1.2, 2.5, e.z + c * 1.2, .05 * (1 - k)); } },
+    ], { line: ui.line, lines: [[.3, 'MADRE', 'No quiero hacerte daño.'], [2.9, 'MADRE', 'Por eso lo hará él.']], clean: () => { this.hideHero = false; }, done: ui.done });
+  }
+  collapse(ui) { // el guardián cae
+    const A = this.av.adv, f = A.fallen, v = this.v; if (!f || !A.d) return false; const o = cached('foboss'), g = glowS(0xff5a2a, 2, 4), [a, r] = this.wide(f.x, f.z, Math.atan2(A.x - f.x, A.z - f.z)), s = Math.sin(a), c = Math.cos(a); g.position.y = 3; o.add(g); o.position.set(f.x, 0, f.z); o.rotation.order = 'YXZ'; o.rotation.y = a; v.scene.add(o); let n = 0;
+    this.play([
+      { d: 3.1, f: (k, u, dt) => { const j = (1 - k) * .1; o.position.set(f.x + rnd(-j, j), -.4 * ss(.3, 1, k), f.z + rnd(-j, j)); o.rotation.x = .2 * ss(.2, 1, k); g.scale.setScalar(3 + Math.random() * 3 * (1 - k) + 1); if (u > n * .42) { n++; ui.sound(n % 2 ? 'blast' : 'foeDie'); v.puff(f.x + rnd(-1.4, 1.4), rnd(1, 4.4), f.z + rnd(-1.4, 1.4), 16, { c: 0xffa04a, a: 1, s: .5, v: 4, g: 3, life: .8 }); v.shake = .3; } this.at(f.x + s * r + c * (.8 - k), 1.1 + k * .5, f.z + c * r - s * (.8 - k), f.x, 2.6 - k * .5, f.z, .05); } },
+      { d: 2.6, on: () => { ui.sound('crash'); ui.flash(.8); v.puff(f.x, 1.6, f.z, 60, { c: 0xffb060, a: 1, s: .7, v: 7, g: 3, life: 1.3 }); v.puff(f.x, .6, f.z, 30, { s: 2, v: 3, up: 1, life: 2.6 }); g.visible = false; }, f: k => { o.rotation.x = lerp(.2, 1.15, ss(0, .35, k)); o.position.y = lerp(-.4, -1.5, ss(0, .4, k)); this.at(f.x + s * (r + .5) - c * .5, 2.6 + k * 2.2, f.z + c * (r + .5) + s * .5, f.x, .9, f.z, .1 * (1 - k)); } },
+    ], { lines: [], clean: () => { v.scene.remove(o); g.material.dispose(); A.fallen = null; }, done: ui.done });
+  }
+  swarm(ui) { // llega la dueña del enjambre
+    const A = this.av.adv, e = A.foes.find(e => e.k === 'queen'); if (!e || A.d) return false; const l = hyp(e.x, e.z) || 1, X = e.x / l, Z = e.z / l;
+    this.play([
+      { d: 3, on: () => ui.sound('rumble'), f: (k, u, dt) => { e.mv = 1; e.a = Math.atan2(-X, -Z); e.x -= X * dt * 2.2; e.z -= Z * dt * 2.2; const q = hyp(e.x, e.z) - 11.5; this.at(X * q + Z * 3, height(X * q, Z * q) + 1, Z * q - X * 3, e.x, height(e.x, e.z) + 2.4, e.z, .04); } },
+      { d: 2.9, on: () => { ui.sound('roar'); ui.place('Reina de cobre', 'La dueña del enjambre'); }, f: k => { const a = Math.atan2(e.x - A.x, e.z - A.z), s = Math.sin(a), c = Math.cos(a), q = 4.4 - k * .6; A.ang = a; e.mv = 0; this.at(A.x - s * q + c * 1.5, height(A.x, A.z) + 2.1, A.z - c * q - s * 1.5, e.x, height(e.x, e.z) + 2.2, e.z); } },
+    ], { line: ui.line, lines: [[.3, 'ARES', 'Corrección. El enjambre sí tenía dueña.']], done: ui.done });
+  }
+  signal(ui) { // la antena mira al cielo y emite
+    const p = POIS.antena, y = height(p.x, p.z), v = this.v, a0 = new THREE.Vector3(), up = new THREE.Vector3(), dir = () => { const o = this.dish; if (!o) return; o.updateWorldMatrix(true, false); a0.set(0, 3.9, 0).applyMatrix4(o.matrixWorld); up.set(0, 1, 0).transformDirection(o.matrixWorld); }; let t = 0;
+    this.play([
+      { d: 3.8, on: () => ui.sound('rumble'), f: k => { this.cut.dish = lerp(.72, 1, ss(0, .85, k)); const a = -.5 + k * .35; this.at(p.x + Math.sin(a) * 15, y + 1.4, p.z + Math.cos(a) * 15, p.x, y + 5.4 + k * 1.6, p.z); } },
+      { d: 4.6, on: () => { this.cut.dish = 1; ui.sound('card'); ui.flash(.25); }, f: (k, u, dt) => { dir(); if ((t -= dt) < 0) { t = .16; v.beam(a0, a0.clone().addScaledVector(up, 260), 0x7fdcff); for (let i = 0; i < 7; i++) { const q = rnd(0, 90); v.puff(a0.x + up.x * q, a0.y + up.y * q, a0.z + up.z * q, 1, { c: 0x8fe4ff, a: 1, s: .7 + q * .02, v: .3, life: .9 }); } } const a = 2.5 - k * .25, r = 27 + k * 5, X = p.x + Math.sin(a) * r, Z = p.z + Math.cos(a) * r; this.at(X, height(X, Z) + 2.4, Z, p.x + 4, y + 13 + k * 4, p.z); } },
+    ], { h: 19.35, dish: .72, line: ui.line, lines: [[.4, 0, 'El plato se para. Por primera vez en once años, mira al cielo.'], [4.4, 'ARES', 'Emitiendo. Ahora toca esperar.']], done: ui.done });
+  }
+  lights(ui) { // el reactor arranca y la colonia se ilumina
+    const b = this.av.adv.g.s.buildings.find(b => b.type === 'reactor' && b.prog >= 1), v = this.v; if (!b || this.av.adv.d) return false; const o = v.b.get(b.id)?.g.position; if (!o) return false; const l = hyp(o.x, o.z) || 1, X = o.x / l, Z = o.z / l;
+    this.play([
+      { d: 3.2, on: () => ui.sound('rumble'), f: k => { this.at(o.x + X * 7 + Z * (2 - k * 2), 1.3 + k, o.z + Z * 7 - X * (2 - k * 2), o.x, 1.4, o.z, .02); } },
+      { d: 5.4, on: () => { ui.flash(.5); ui.sound('gen'); }, f: k => { const a = 2.2 + k * .5, r = 22 + k * 9; this.at(Math.sin(a) * r, 9 + k * 8, Math.cos(a) * r, 0, 1, 0); } },
+    ], { h: 21.3, line: ui.line, lines: [[.3, 'Bruno', 'Tres… dos… uno…'], [3.4, 'Bruno', 'Luz. ¡Mirad eso! ¡Luz de verdad!'], [5.9, 'ARES', 'Desde la órbita, esta noche alguien verá una ciudad muy pequeña.']], done: ui.done });
   }
 }

@@ -18,7 +18,7 @@ export function start(diff, until = 'azul', pick = 0) { // desde que despiertas 
   return { ok: g.s.mission >= CH[until], t: Math.round(t), faints, log, g, a };
 }
 export function place(key, diff = 'normal', lvl = 5, o = {}) { // un lugar entero con sus retos
-  const g = Sim.create(diff, true); g.s.mission = CH[key]; Object.assign(g.s.hero.f, { lander: 1, casa: 1, noche: 1, capsula: 1, cola: 1, ...o.f }); g.s.buildings[0].hp = 100; const a = new Adv(g), S = ['gun', 'suit', 'tank', 'boots']; for (let i = 0; i < lvl; i++) a.h.sk[S[i % 4]] = (a.h.sk[S[i % 4]] || 0) + 1; if (lvl > 5) a.h.w = 'plasma'; a.h.med = 3; a.p.hp = a.hpMax; let t = 0, faints = 0, px = 0, pz = 0, still = 0; a.enter(key);
+  const g = Sim.create(diff, true); g.s.mission = CH[key]; Object.assign(g.s.hero.f, { lander: 1, casa: 1, noche: 1, capsula: 1, cola: 1, ...o.f }); g.s.buildings[0].hp = 100; const a = new Adv(g), S = ['gun', 'suit', 'tank', 'boots']; for (let i = 0; i < lvl; i++) a.h.sk[S[i % 4]] = (a.h.sk[S[i % 4]] || 0) + 1; if (o.pal) { a.h.f.azul = a.h.f.hermes = 1; g.person('bot').name = o.pal; a.h.pal = o.pal; } if (lvl > 5) a.h.w = 'plasma'; a.h.med = 3; a.p.hp = a.hpMax; let t = 0, faints = 0, px = 0, pz = 0, still = 0; a.enter(key);
   while (t < 400 && a.d && !a.h.f[key]) { t += 1 / 30; still = Math.hypot(a.x - px, a.z - pz) < .01 ? still + 1 : 0; [px, pz] = [a.x, a.z]; a.update(1 / 30, { x: 0, z: 0, ...step(a, t, !a.echo && still > 90 && still % 120 < 20) }); if (a.p?.hp < 45) a.medkit(); for (const f of g.fx.splice(0)) { if (f.k === 'faint') faints++; if (f.k === 'madre') a.talk('juicio'); } tell(a, o.pick || 0); }
   return { ok: !!a.h.f[key], t: Math.round(t), faints, g, a };
 }

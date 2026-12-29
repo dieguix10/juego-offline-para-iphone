@@ -5,6 +5,7 @@ Juego 3D de supervivencia en Marte para jugar sin conexión (PWA). `npm i && npm
 
 - `src/sim.js`: reglas del juego, sin gráficos. `src/data.js`: edificios, tecnologías, objetivos y equilibrio.
 - `src/hero.js`: aventura en persona (movimiento, combate, mazmorras, mejoras). `src/terrain.js`: terreno y lugares.
+- `src/pals.js`: Nadia, Bruno e Irina a pie contigo (siguen, luchan, usan su habilidad, caen y se levantan). `src/guardian.js`: el guardián de El Faro y sus tres fases.
 - `src/story.js`: actos y capítulos del modo Historia, y paso de las partidas antiguas a los nuevos. `src/script.js`: el guion (conversaciones, charlas, grabaciones, radio y epílogo). `src/talk.js`: cómo se cuenta en pantalla y el Diario. `src/storyview.js`: escenas de cine, cámara de las conversaciones, personajes y objetos de cada lugar.
 - `src/materials.js`: texturas y materiales generados por código. `src/post.js`: resplandor, color y viñeta. `src/portraits.js` y `src/maps.js`: fotos de edificios, retratos y mapas.
 - `src/rift.js`: la Grieta (plantas, poderes, fusiones, jefes, caminos, reto del día y arsenal). `src/riftview.js`: sus máquinas y efectos. `src/riftui.js`: sus pantallas y el progreso que se conserva entre descensos (`ares.grieta`).
@@ -14,7 +15,7 @@ Juego 3D de supervivencia en Marte para jugar sin conexión (PWA). `npm i && npm
 - `src/advview.js`, `src/view.js` y `src/models.js`: mundo 3D (three.js). `src/main.js`: interfaz. `src/sw.js`: copia sin conexión.
 
 ## Pruebas
-- `npm test`: un caso por cada fallo corregido, la historia (`test/historia.test.js`), la Grieta (`test/grieta.test.js`, `test/caminos.test.js`), Marte verde (`test/verde.test.js`; con `VERDE=1` mide cuánto se tarda) y partidas al azar (`AZAR=60` las alarga a 60 segundos por modo).
+- `npm test`: un caso por cada fallo corregido, la historia (`test/historia.test.js`, `test/equipo.test.js`), la Grieta (`test/grieta.test.js`, `test/caminos.test.js`), Marte verde (`test/verde.test.js`; con `VERDE=1` mide cuánto se tarda) y partidas al azar (`AZAR=60` las alarga a 60 segundos por modo).
 - `npm run build && npm run test:web`: abre el juego en Chrome con pantalla de iPhone, también sin conexión. `CHROME=/ruta` elige otro navegador, y `node test/navegador.mjs base`, `grieta` o `verde` lanza solo una parte.
 - `node test/jugador.js dura 10`: un jugador automático completa la historia, para medir la dificultad.
 - `node test/aventura.js normal 5`: otro juega a pie el principio y los cinco lugares, con sus retos y conversaciones.

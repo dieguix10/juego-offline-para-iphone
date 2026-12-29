@@ -19,7 +19,7 @@ export function play(diff, maxSol = 80) {
     if (g.s.event) { const c = g.eventView().ch; let k = c.findIndex(x => !x.cost || g.afford(x.cost)); if (g.s.event.id === 'pod' && g.s.people.length > g.house + 2) k = 1; g.choose(k); }
     for (const q of [...g.s.meteors]) if (Math.random() < .04) g.shoot(q.id);
     if (g.hour > 8 && g.hour < 18 && i % 30 === 0) { g.give({ metal: 5 }); if (g.s.res.water < 25) g.give({ water: 7 }); }
-    const goal = STORY[g.s.mission], w = goal?.w; if (['azul', 'hermes', 'faro', 'roja', 'bunker', 'cola'].includes(w) && !h.f[w] && ++wait > 40) { wait = 0; if (w === 'cola') h.f.cola = 1; else if (w === 'faro') a.judge('ally'); else a.finish(w); } if (goal?.id === 'confesion') h.f.confesion = 1; h.q = []; if (w === 'ship') g.launch('home');
+    const goal = STORY[g.s.mission], w = goal?.w; if (['azul', 'hermes', 'faro', 'roja', 'bunker', 'cola'].includes(w) && !h.f[w] && ++wait > 40) { wait = 0; if (w === 'cola') h.f.cola = 1; else if (w === 'faro') a.judge('ally'); else a.finish(w); } if (goal?.id === 'confesion') h.f.confesion = 1; if (goal?.id === 'antena') h.ant = 100; h.q = []; if (w === 'ship') g.launch('home');
     if (g.s.mission !== m) { m = g.s.mission; days[m] = g.sol; }
     if (i++ % 10 === 0) {
       const t = want(g); if (t && !g.s.buildings.some(b => b.prog < 1) && g.afford(TYPES[t].cost)) place(g, t);
