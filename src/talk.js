@@ -3,7 +3,7 @@ import { ACTS, STORY } from './story.js';
 import { BOND, CASTING, SCENES, TAPES, TRUST, epilogue, speaks } from './script.js';
 import { blip, play } from './audio.js';
 const $ = q => document.querySelector(q), wait = t => new Promise(r => setTimeout(r, t));
-const COL = { ARES: '#6ec1ff', MADRE: '#ff6257', Nadia: '#ffb27a', Bruno: '#5fe08a', Irina: '#c0a8ff', Vega: '#f1f4f4', Tierra: '#86d8ff' };
+const COL = { ARES: '#8adcff', MADRE: '#ff8d72', Nadia: '#ffc07a', Bruno: '#a9dc74', Irina: '#cfa6ff', Vega: '#fbf1e8', Tierra: '#9ec5ff' };
 const TIMES = ['Uno', 'Dos', 'Tres', 'Cuatro', 'Cinco'];
 const CUTS = { '!llega': 'arrive', '!guardian': 'guard', '!cae': 'collapse', '!reina': 'swarm', '!antena': 'signal', '!luces': 'lights' }, FAST = ['!llega', '!guardian', '!cae', '!reina']; // las de FAST no esperan a que haya calma
 export class Teller {
@@ -13,12 +13,12 @@ export class Teller {
   reset() { this.now?.stop?.(); this.now = null; this.late = null; for (const k of ['#talk', '#cine', '#card']) $(k).hidden = true; document.body.classList.remove('scene', 'dim'); $('#talk .ask').innerHTML = ''; $('#talk').classList.remove('q', 'full'); this.black(0, 0); this.cap(); this.view?.av.sv.talk(null); }
   get adv() { return this.game().adv; }
   get view() { return this.game().view; }
-  face(n) { const f = this.faces(); return n === 'MADRE' ? '<span class="face mother"></span>' : n === 'ARES' ? '<span class="face ares"></span>' : n === 'Tierra' ? '<span class="face earth"></span>' : `<img class="face" style="background:${COL[n] || '#6ec1ff'}" src="${f[CASTING[n]] || f.ing}" alt="">`; }
+  face(n) { const f = this.faces(); return n === 'MADRE' ? '<span class="face mother"></span>' : n === 'ARES' ? '<span class="face ares"></span>' : n === 'Tierra' ? '<span class="face earth"></span>' : `<img class="face" src="${f[CASTING[n]] || f.ing}" alt="">`; }
   black(v, t = .8) { const e = $('#fade'); e.style.transition = t ? `opacity ${t}s` : 'none'; e.style.opacity = v; }
   flash(v) { const e = $('#flash'); e.style.transition = 'none'; e.style.opacity = v; void e.offsetWidth; e.style.transition = 'opacity .9s'; e.style.opacity = 0; }
   open(o) { this.now = o; this.clear(); document.body.classList.add('scene'); }
   close(id) { this.now = null; for (const k of ['#talk', '#cine', '#card']) $(k).hidden = true; document.body.classList.remove('scene', 'dim'); this.view.av.sv.talk(null); if (id) { this.adv?.told(id); this.save(); } }
-  cap(who, m) { const e = $('#cap'); e.className = who ? 'who' : ''; e.innerHTML = m ? (who ? `<b style="color:${COL[who] || '#f1f4f4'}">${who}</b>` : '') + m : ''; if (m) { e.style.animation = 'none'; void e.offsetWidth; e.style.animation = ''; if (who) blip(who, 5); } }
+  cap(who, m) { const e = $('#cap'); e.className = who ? 'who' : ''; e.innerHTML = m ? (who ? `<b style="color:${COL[who] || '#fbf1e8'}">${who}</b>` : '') + m : ''; if (m) { e.style.animation = 'none'; void e.offsetWidth; e.style.animation = ''; if (who) blip(who, 5); } }
   // --- lo siguiente que hay que contar
   chapter(M) { const i = STORY.indexOf(M), P = STORY[i - 1], q = this.adv.h.q, put = x => { if (!q.includes(x)) q.push(x); }; if (P && P.a !== M.a) put('#' + M.a); if (P?.id === 'reactor') put('!luces'); if (M.night) put('!noche'); if (M.talk) put(M.talk); this.late = M.say || null; }
   tick(free) {

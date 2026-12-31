@@ -2,7 +2,7 @@
 // Usa el Chrome instalado; con CHROME=/ruta se elige otro. Con «base», «graficos», «grieta» o «verde» se lanza solo esa parte (o varias seguidas).
 import { chromium } from 'playwright-core'; import { createServer } from 'http'; import { readFileSync } from 'fs'; import assert from 'node:assert/strict';
 const only = process.argv.slice(2), part = k => !only.length || only.includes(k);
-const T = { html: 'text/html', js: 'text/javascript', png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', webmanifest: 'application/json' };
+const T = { html: 'text/html', js: 'text/javascript', png: 'image/png', webmanifest: 'application/json' };
 const srv = createServer((q, r) => { const f = q.url.split('?')[0].replace(/\/$/, '/index.html'); try { const b = readFileSync('docs' + f); r.setHeader('content-type', T[f.split('.').pop()]); r.end(b); } catch { r.statusCode = 404; r.end(); } }); await new Promise(ok => srv.listen(0, ok));
 const b = await chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' }), args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const c = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }), p = await c.newPage(), errs = []; p.setDefaultTimeout(60000); p.on('pageerror', e => errs.push(e.stack)); p.on('console', m => m.type() === 'error' && errs.push(m.text()));
