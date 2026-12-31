@@ -22,6 +22,7 @@ const c1 = new THREE.Color(), c2 = new THREE.Color(), V = new THREE.Vector3(), V
 const PLANE = new THREE.BoxGeometry(1, .05, 1), BEAM = new THREE.BoxGeometry(.09, .09, 1).translate(0, 0, .5), FLAT = new THREE.PlaneGeometry(1, 1).rotateX(-H2), ICO = new THREE.IcosahedronGeometry(1, 1);
 // fx: 0 solo resplandor, 1 sombras de contacto y bruma, 2 también rayos de sol y desenfoque. sc: piedras y hierba. El nivel 4 solo se elige a mano
 export const LEVELS = [{ dpr: 1.5, sh: 1024, sc: .35 }, { dpr: 1.35, post: 1, ms: 2, sh: 1024, fx: 0, sc: .45 }, { dpr: 1.6, post: 1, ms: 4, sh: 2048, fx: 1, sc: .7, hq: 1 }, { dpr: 2, post: 1, ms: 4, sh: 2048, fx: 2, sc: .85, hq: 1 }, { dpr: 2.5, post: 1, ms: 4, sh: 3072, fx: 2, sc: 1, hq: 1 }];
+const RUNGS = [[3, 1], [3, .84], [2, 1], [2, .82], [1, 1], [1, .8], [0, 1], [0, .8]]; // escalones de «auto»: nivel y nitidez
 const FRAGEND = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}';
 const METEOR = {}; // todos los meteoros comparten forma y material
 export { rockGeo };
@@ -32,8 +33,8 @@ const flatM = (map, color, o = {}) => new THREE.MeshBasicMaterial({ map, color, 
 export class View {
   constructor(canvas, q = 'auto') {
     const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: q === 'baja', powerPreference: 'high-performance' });
-    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = this.ex = 1.02;
-    this.soft = this.slowGpu(); initMaterials(r, this.soft && q === 'auto' ? 256 : this.soft || q === 'baja' ? 512 : 1024); this.envs = makeEnvs(r); this.post = new Post(r); this.hdr = this.testHdr(); if (this.hdr) this.post.depthOk(); canvas.addEventListener('webglcontextrestored', () => setTimeout(() => { rebake(); this.envs = makeEnvs(r); this.envK = null; const l = this.lv; this.lv = -1; this.level(l); }, 0));
+    r.shadowMap.enabled = true; r.shadowMap.autoUpdate = false; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = this.ex = 1.02;
+    this.soft = this.slowGpu(); initMaterials(r, this.soft && q === 'auto' ? 256 : this.soft || q === 'baja' ? 512 : 1024); this.envs = makeEnvs(r); this.post = new Post(r); this.hdr = this.testHdr(); if (this.hdr) { this.post.depthOk(); this.post.fmtOk(); } canvas.addEventListener('webglcontextrestored', () => setTimeout(() => { rebake(); this.envs = makeEnvs(r); this.envK = null; const l = this.lv; this.lv = -1; this.level(l); }, 0));
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(42, 1, .4, 700); this.scene.fog = new THREE.Fog(0xe0a57c, 45, 190);
     this.t = new THREE.Vector3(0, 0, 0); this.goal = this.t.clone(); this.yaw = .7; this.dist = 30; this.gdist = 30; this.pitch = .85; this.hp = .43; this.shake = 0; this.time = 0; this.cine = false; this.fly = null;
     this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = true; this.sun.shadow.bias = -.0005; this.sun.shadow.normalBias = .045;
@@ -45,15 +46,22 @@ export class View {
   }
   slowGpu() { const gl = this.r.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); return /swiftshader|llvmpipe|software/i.test(String(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : '')); } // sin tarjeta gráfica: todo se dibuja a mano y va lento
   testHdr() { const r = this.r, gl = r.getContext(); try { if (!r.extensions.has('EXT_color_buffer_half_float') && !r.extensions.has('EXT_color_buffer_float')) return false; const t = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples: 4 }); while (gl.getError()); r.setRenderTarget(t); r.clear(); const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE && !gl.getError(); r.setRenderTarget(null); t.dispose(); return ok; } catch { return false; } }
-  // Calidad: «auto» empieza alta y baja sola si el móvil no llega
-  setQ(q) { this.q = q; this.lv = -1; this.perf = { n: 0, t: 0, skip: 60, cap: 25, last: 0 }; this.level(q === 'baja' || !this.hdr ? 0 : q === 'maxima' ? 4 : q === 'auto' && this.soft ? 1 : devicePixelRatio > 1.7 ? 3 : 2); }
-  level(n) { if (n === this.lv) return; this.lv = n; const L = LEVELS[n], s = this.sun.shadow; if (s.mapSize.x !== L.sh) { s.mapSize.set(L.sh, L.sh); s.map?.dispose(); s.map = null; } G.hq.value = L.hq ? 1 : 0; for (const l of this.near) l.visible = !!L.hq; this.rat.x = 1e4; this.scat.level(L.sc); this.resize(); }
-  measure() {
-    const P = this.perf, now = performance.now(), d = now - P.last; P.last = now; if (this.paused) { P.skip = 20; return; } if (this.q !== 'auto' || d > 400 || document.hidden) return; if (P.skip-- > 0) return; P.t += d; if (++P.n < 80) return; const avg = P.t / P.n; P.n = P.t = 0;
-    if (P.from !== undefined) { const gain = P.from / avg; const back = P.prev; P.from = undefined; if (gain < 1.12 && avg > 30 && avg < 37) { P.cap = 38; this.level(back); P.skip = 30; return; } } // el móvil va limitado a 30 por ahorro de batería
-    if (avg > P.cap && this.lv > 0) { P.from = avg; P.prev = this.lv; this.level(this.lv - 1); P.skip = 30; }
+  // Calidad: «auto» empieza alta y se ajusta sola, primero la nitidez y después los efectos; si va sobrada, vuelve a subir
+  setQ(q) { this.q = q; this.lv = -1; this.perf = { n: 0, t: 0, skip: 60, cap: 20, last: 0, good: 0, fail: 0 }; this.li = this.l0 = !this.hdr ? 6 : this.soft ? 4 : devicePixelRatio > 1.7 ? 0 : 2; if (q === 'auto') this.rung(this.li); else this.level(q === 'baja' || !this.hdr ? 0 : q === 'maxima' ? 4 : devicePixelRatio > 1.7 ? 3 : 2); }
+  rung(i) { this.li = i; this.level(...RUNGS[i]); }
+  level(n, rs = 1) {
+    if (n === this.lv && rs === this.rs) return; const same = n === this.lv; this.lv = n; this.rs = rs; this.sh1 = 0; if (same) return this.resize(); const L = LEVELS[n], s = this.sun.shadow; if (s.mapSize.x !== L.sh) { s.mapSize.set(L.sh, L.sh); s.map?.dispose(); s.map = null; } G.hq.value = L.hq ? 1 : 0; for (const l of this.near) l.visible = !!L.hq; this.rat.x = 1e4; this.scat.level(L.sc); this.resize();
   }
-  resize() { const w = innerWidth, h = innerHeight, L = LEVELS[Math.max(0, this.lv)], d = Math.min(devicePixelRatio, L.dpr); this.r.setPixelRatio(d); this.r.setSize(w, h, false); if (L.post) this.post.size(Math.round(w * d), Math.round(h * d), L.ms, L.fx); else this.post.free(); this.cam.aspect = w / h; this.cam.fov = w < h ? 50 : 38; this.cam.updateProjectionMatrix(); }
+  measure() {
+    const P = this.perf, now = performance.now(), d = now - P.last, cap = this.eco ? 38 : P.cap; P.last = now; if (this.paused) { P.skip = 20; return; } if (this.q !== 'auto' || d > 400 || document.hidden) return; if (P.skip-- > 0) return; P.t += d; if (++P.n < 70) return; const avg = P.t / P.n; P.n = P.t = 0;
+    if (P.from !== undefined) { const gain = P.from / avg, back = P.prev; P.from = undefined; if (gain < 1.12 && avg > 30 && avg < 37 && P.cap < 38) { P.cap = 38; this.rung(back); P.skip = 30; return; } } // el móvil va limitado a 30 por ahorro de batería
+    if (avg > cap && this.li < RUNGS.length - 1) { if (P.up) { P.up = 0; P.fail++; } P.from = avg; P.prev = this.li; P.good = 0; this.rung(this.li + 1); P.skip = 24; }
+    else if (avg < cap * .9 && this.li > this.l0 && P.fail < 2) { if (++P.good > 11) { P.good = 0; P.up = 1; this.rung(this.li - 1); P.skip = 24; } } else P.good = 0;
+  }
+  async warm() { // prepara todos los sombreadores a la vez y sin congelar la pantalla
+    this.dry = true; this.frame(.016, 1); this.dry = false; const r = this.r; r.setRenderTarget(LEVELS[this.lv].post ? this.post.rt : null); const p = r.compileAsync(this.scene, this.cam); r.setRenderTarget(null); await Promise.race([p, new Promise(k => setTimeout(k, 9000))]); this.sh1 = 0;
+  }
+  resize() { const w = innerWidth, h = innerHeight, L = LEVELS[Math.max(0, this.lv)], d = Math.min(devicePixelRatio, L.dpr) * (this.rs || 1); this.r.setPixelRatio(d); this.r.setSize(w, h, false); if (L.post) this.post.size(Math.round(w * d), Math.round(h * d), L.ms, L.fx); else this.post.free(); this.cam.aspect = w / h; this.cam.fov = w < h ? 50 : 38; this.cam.updateProjectionMatrix(); }
   sea(x, z) { return this.gr.sea(x, z); }
   sky() {
     const f = v => ({ value: v }); this.skyU = { a: f(new THREE.Color()), b: f(new THREE.Color()), s: f(new THREE.Vector3(0, 1, 0)), g: f(new THREE.Color()), n: f(0), st: f(0), t: f(0), cd: f(0) };
@@ -76,7 +84,7 @@ export class View {
   ground() {
     const N = 196, g = new THREE.PlaneGeometry(2, 2, N, N).rotateX(-H2), p = g.attributes.position, col = new Float32Array(p.count * 3), A = new THREE.Color(0xc27550), B = new THREE.Color(0xa05a40), D = new THREE.Color(0xdba67e), K = new THREE.Color(0x7f4a3a), q = u => u * 118 + Math.sign(u) * Math.abs(u) ** 5 * 330; g.deleteAttribute('uv');
     for (let i = 0; i < p.count; i++) { const x = q(p.getX(i)), z = q(p.getZ(i)), h = vista(x, z); p.setXYZ(i, x, h, z); c1.copy(B).lerp(A, clamp(noise(x * .06, z * .06) * 1.4, 0, 1)).lerp(D, clamp(noise(x * .13 + 40, z * .13) * 1.5 - .8, 0, .7)).lerp(K, clamp(noise(x * .035 + 80, z * .035 + 12) * 2.4 - 1.35, 0, .6)); const f = clamp(1 - Math.max(Math.abs(x), Math.abs(z)) / 26, 0, 1); c1.lerp(A, f * .5); col.set([c1.r, c1.g, c1.b], i * 3); }
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals(); const m = this.gmat = groundMat(); m.userData.ei = m.envMapIntensity; const gm = new THREE.Mesh(g, m); gm.receiveShadow = true; gm.frustumCulled = false; this.out.add(gm);
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals(); const m = this.gmat = groundMat(); m.userData.ei = m.envMapIntensity; const gm = new THREE.Mesh(g, m); gm.receiveShadow = true; gm.frustumCulled = false; gm.renderOrder = 1; /* detrás de todo lo demás: no se pinta el suelo que nadie ve */ this.out.add(gm);
     const kind = (k, i) => (k.s > 1.1 ? 0 : 2) + i % 2, amp = [.3, .38, .3, .36]; this.rk = ROCKS.map((k, i) => { O.position.set(k.x, height(k.x, k.z) + k.s * .02, k.z); O.rotation.set((k.r[0] % 1 - .5) * .7, k.r[1], (k.r[2] % 1 - .5) * .7); O.scale.set(k.s * 1.12, k.s * k.q[0] * 1.3, k.s * k.q[1] * 1.18); O.updateMatrix(); return { k, q: kind(k, i), m: O.matrix.clone(), c: new THREE.Color(0x7c4634).lerp(c2.set(0xc98a62), k.c * .7) }; }); O.rotation.set(0, 0, 0);
     this.rim = [0, 1, 2, 3].map(s => [[s < 2 ? 11 : 7, true], [s < 2 ? 3 : 2, false]].map(([det, sh]) => { const im = new THREE.InstancedMesh(rockGeo(s, det, amp[s]), M.rock, this.rk.filter(e => e.q === s).length); im.setColorAt(0, c1); im.castShadow = sh; im.receiveShadow = true; im.frustumCulled = false; this.out.add(im); return im; })); this.rat = new THREE.Vector3(1e4, 0, 0);
   }
@@ -239,7 +247,8 @@ export class View {
     this.lodRocks(); this.scat.frame(per ? A : null, wet); this.fxv.frame(dt, { D, st, cold: W === 'cold', day, green: TR.w, run: speed, tint: this.hemi.color });
     this.av.frame(dt, per);
     pu.sd.value.copy(D ? V3.set(0, 1, .2) : this.sunD).transformDirection(this.cam.matrixWorldInverse); pu.up.value.set(this.cam.matrixWorld.elements[1], this.cam.matrixWorld.elements[5], this.cam.matrixWorld.elements[9]);
-    if (LEVELS[this.lv].post) this.post.render(this.scene, this.cam, this.look(D, { st, wet, day, ni, h, isDay, CUT, TWO, A, per })); else this.r.render(this.scene, this.cam);
+    this.r.shadowMap.needsUpdate = !this.sh1 || !!CUT || (this.shn = (this.shn || 0) + 1) % (this.lv > 3 || per && this.lv > 2 ? 1 : 2) === 0; this.sh1 = 1; // desde arriba o en los niveles bajos basta con rehacer las sombras una de cada dos veces
+    if (this.dry) return; if (LEVELS[this.lv].post) this.post.render(this.scene, this.cam, this.look(D, { st, wet, day, ni, h, isDay, CUT, TWO, A, per })); else this.r.render(this.scene, this.cam);
   }
   look(D, q) { // aspecto de la imagen: exposición, bruma, rayos de sol, desenfoque y color según la hora y el sitio
     const L = this.lk ??= { sun: new THREE.Vector3(), hc: new THREE.Color(), hs: new THREE.Color(), lo: new THREE.Vector3(), hi: new THREE.Vector3(), dof: [10, 0], hy: 0 }, TR = G.terra.value, low = q.isDay ? 1 - ss(.12, .5, this.skyU.s.value.y) : 0, cine = this.cine || q.CUT || q.TWO;

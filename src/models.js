@@ -166,7 +166,7 @@ export function personModel(job, free = 0) { // cuerpo, dos brazos y dos piernas
   });
 }
 // ---------- Recursos del terreno
-const vein = (k, n, s) => { for (let i = 0; i < n; i++) { const q = s * (.55 + (i * 37 % 10) / 15); k.put(i % 3 === 1 ? 'copper' : 'ore', rockGeo(i + 70, 3, .3).scale(q, q, q), Math.cos(i * 2.4) * s * i * .33, s * .3, Math.sin(i * 2.4) * s * i * .33, i * .3, i * 2, 0); } return k; };
+const vein = (k, n, s) => { for (let i = 0; i < n; i++) { const q = s * (.55 + (i * 37 % 10) / 15); k.put(i % 3 === 1 ? 'oreB' : 'oreA', rockGeo(i + 70, 3, .3).scale(q, q, q), Math.cos(i * 2.4) * s * i * .33, s * .3, Math.sin(i * 2.4) * s * i * .33, i * .3, i * 2, 0); } return k; };
 const shard = (k, m, n, s) => { for (let i = 0; i < n; i++) { const h = s * (1 + (i * 53 % 10) / 7), a = i * 2.4, r = i ? s * .42 : 0; k.put(m, gemGeo(s * (.17 + (i * 29 % 7) * .012), h * 1.06), Math.cos(a) * r, -.04, Math.sin(a) * r, Math.sin(a) * .35, i, -Math.cos(a) * .35); } return k; };
 export const NODE = {
   ore: () => vein(new Kit(), 6, .55).out(), ice: () => shard(new Kit(), 'ice', 7, .72).out(), crystal: () => shard(new Kit(), 'gemA', 6, .55).out(),

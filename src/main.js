@@ -5,7 +5,6 @@ import { askDone, askView } from './asks.js';
 import { store, slots, toCode, fromCode } from './saves.js';
 import { AWARDS, award, awarded } from './awards.js';
 import { View, w2 } from './view.js';
-import { portraits } from './portraits.js';
 import { WORLD, worldMap, regionMap } from './maps.js';
 import { TYPES, TECHS, RES, JOBS, SITES, MISSIONS, GRID } from './data.js';
 import { Teller } from './talk.js';
@@ -63,7 +62,7 @@ function hud() {
   put('#speed', [0, 1, 2, 4].map(v => `<button data-sp="${v}" class="${speed === v ? 'on' : ''}" aria-label="${v ? 'Velocidad ' + v : 'Pausa'}">${v ? v + '×' : I('pause')}</button>`).join(''));
   const M = sim.goals[s.mission], w = s.weather; const mh = M ? `${I('flag')}<span><b>${M.t}</b>${M.n > 1 ? `<span class="n">${Math.max(0, Math.min(M.g(s), M.n))}/${M.n}</span>` : ''}<small>${M.d}</small></span>` : `${I('flag')}<span><b>${s.terra?.done ? 'Marte ya es verde' : 'Haz crecer la colonia'}</b><small>Todos los objetivos cumplidos</small></span>`; const TB = s.terra && !(s.terra.done && !M) ? `<span class="tb">${Object.keys(BARS).map(k => `<i style="--c:var(--t-${k});--v:${s.terra[k]}%" aria-label="${BARS[k]}: ${Math.floor(s.terra[k])}">${I(k === 'water' ? 'water' : k)}<u></u></i>`).join('')}</span>` : '', mk = mh.replace(/<\/span>$/, TB + '</span>'); put('#mission', adv ? mk.replace(/^<svg.*?<\/svg>/, `<span id="cmp">${I('arrow')}<em></em></span>`) : mk); if (adv) { $('#bGear').classList.toggle('dot', adv.h.pts > 0); $('#view').hidden = s.mission < CH.ice || !!adv.d; put('#view', view.person ? `${I('map')}Colonia` : `${I('people')}Personaje`); }
   const al = $('#alert'), soon = s.warned && s.next, raid = adv?.raiding ? adv.foes.filter(e => e.raid).length : 0; al.hidden = !w && !soon && !raid; al.classList.toggle('calm', !raid && (w || s.next)?.type === 'rain'); if (raid) al.innerHTML = `${I('warn')}<span><b>Ataque: ${raid} ${raid === 1 ? 'máquina' : 'máquinas'}</b><small>Las torres disparan solas. El tiempo va a velocidad normal.</small></span>`; else if (w || soon) al.innerHTML = `${I((w || s.next).type === 'rain' ? 'water' : 'warn')}<span><b>${WEATHER[(w || s.next).type].name}</b> ${w ? `quedan ${Math.max(1, Math.ceil(w.end - s.t))} h` : `en&nbsp;${Math.max(1, Math.ceil(s.next.at - s.t))}&nbsp;h`}<small>${WEATHER[(w || s.next).type].tip}</small></span>`;
-  const idle = sim.idle().length; $('#nPeople').textContent = idle ? idle + ' libres' : n + ''; const can = Object.keys(TECHS).some(t => !sim.has(t) && s.res.sci >= TECHS[t].cost && (!TECHS[t].need || sim.has(TECHS[t].need))); $('#bSci').classList.toggle('dot', can); $('#bMap').classList.toggle('dot', sim.rovers() > 0);
+  const idle = sim.idle().length; $('#nPeople').textContent = idle || ''; $('#bPeople').ariaLabel = `Gente: ${n}, ${idle} libres`; const can = Object.keys(TECHS).some(t => !sim.has(t) && s.res.sci >= TECHS[t].cost && (!TECHS[t].need || sim.has(TECHS[t].need))); $('#bSci').classList.toggle('dot', can); $('#bMap').classList.toggle('dot', sim.rovers() > 0);
 }
 const toasts = []; function toast(m, tone = 'info') { const e = document.createElement('div'); e.className = 't ' + tone; e.innerHTML = I({ bad: 'warn', good: 'ok' }[tone] || 'flag') + `<span>${esc(m)}</span>`; $('#toasts').append(e); toasts.push(e); while (toasts.length > (adv && view?.person ? 2 : 3)) toasts.shift().remove(); setTimeout(() => { e.remove(); const i = toasts.indexOf(e); if (i >= 0) toasts.splice(i, 1); }, 4200); }
 // ---------- Paneles
@@ -74,6 +73,20 @@ function closePanel() { panel = selB = null; view?.select(null); $('#panel').hid
 function open(p) { if (panel === p && p !== 'b') return closePanel(); if (ghost) cancel(); if (p !== 'b') { selB = null; view.select(null); } panel = p; siteSel = null; team.clear(); draw(true); }
 const star = p => stars(p) ? ` <span class="star" aria-label="Experiencia ${stars(p)} de 3">${'★'.repeat(stars(p))}</span>` : '';
 const bar = (v, c = '') => `<i class="bar ${c}" style="--v:${Math.round(v)}%"></i>`;
+// En el mapa, cada nombre busca el hueco libre más cercano a su sitio, sin pisar a otro ni salirse
+function spread(el, tight) {
+  const M = el.querySelector('.map'); if (!M) return; M.classList.toggle('tight', !!tight); const E = [...M.querySelectorAll('.pt')]; for (const e of E) e.style.translate = ''; const b = M.getBoundingClientRect(), L = E.map(e => ({ e, r: e.getBoundingClientRect() })); let best;
+  for (let s = 0; s < L.length * 2; s++) { // si en un orden no caben todos, se prueba en otro
+    const done = []; let cost = 0, O = [...L.slice(s % L.length), ...L.slice(0, s % L.length)]; if (s >= L.length) O.reverse();
+    for (const { e, r } of O) {
+      let m = null; for (let y = b.top + 3; y <= b.bottom - r.height - 3; y += 4) for (let x = b.left + 3; x <= b.right - r.width - 3; x += 4) { const q = Math.hypot(x - r.left, (y - r.top) * .8); if ((!m || q < m.q) && !done.some(o => x < o.x + o.w + 3 && x + r.width > o.x - 3 && y < o.y + o.h + 3 && y + r.height > o.y - 3)) m = { q, x, y }; }
+      if (!m) cost += 1e4; m ??= { q: 0, x: r.left, y: r.top }; cost += m.q; done.push({ e, x: m.x, y: m.y, w: r.width, h: r.height, d: m.q > .1 && [m.x - r.left, m.y - r.top] });
+    }
+    if (!best || cost < best.cost) best = { cost, done }; if (cost < 1) break;
+  }
+  if (best?.cost >= 1e4 && !tight) return spread(el, true); // en un mapa muy pequeño, nombres algo más compactos
+  for (const o of best?.done || []) if (o.d) o.e.style.translate = `${o.d[0]}px ${o.d[1]}px`;
+}
 function draw(top) {
   const el = $('#panel'); if (!panel) { el.hidden = true; return; } const s = sim.s, keep = el.querySelector('.body')?.scrollTop || 0, kx = el.querySelector('.cards')?.scrollLeft || 0; let h = '';
   document.querySelectorAll('#dock button').forEach(b => b.classList.toggle('on', b.dataset.p === panel));
@@ -103,9 +116,9 @@ function draw(top) {
     h = head(T.name) + `<div class="body"><p class="sum">${T.desc}</p>${st ? `<p class="st">${st}</p>` : ''}${b.prog >= 1 ? `<div class="facts">${pr.join('')}<span><b class="${b.hp < 50 ? 'red' : ''}">${Math.round(b.hp)} %</b>estado</span></div>` : ''}${grade(b, T, L)}${T.workers && b.prog >= 1 ? staff(b, T, crew) : ''}${b.type === 'ship' && b.prog >= 1 && sim.goals[s.mission]?.w === 'ship' ? '<button class="pri wide" data-a="launch">Despegar</button>' : ''}${b.type !== 'lander' ? `<div class="acts">${b.prog >= 1 && (T.power || T.workers) ? `<button data-a="tog">${b.on ? 'Apagar' : 'Encender'}</button>` : ''}<button data-a="demo" class="red">${b.sure ? 'Toca otra vez para confirmar' : b.prog < 1 ? 'Cancelar obra' : 'Desmontar'}</button></div>` : ''}</div>`;
   } else if (panel === 'dia') { h = tell.diary(head);
   } else if (panel === 'menu') {
-    h = head('Pausa') + `<div class="body"><div class="stack duo"><button data-a="sound">Sonido<small>${snd.on ? 'Activado' : 'Apagado'}</small></button><button data-a="music">Música<small>${snd.music ? 'Activada' : 'Apagada'}</small></button><button data-a="gfx">Gráficos<small>${{ auto: 'Automáticos', maxima: 'Máximos', alta: 'Altos', baja: 'Ligeros' }[view.q]}</small></button><button data-a="copy">Copiar partida<small>Con un código</small></button><button data-a="awards">Logros<small>${awarded().size} de ${Object.keys(AWARDS).length}</small></button><button data-a="help">Ayuda<small>Cómo se juega</small></button><button data-a="quit" class="pri">Guardar y salir</button></div><h3>Registro</h3>${s.log.slice(0, 14).map(l => `<p class="log ${l.k}"><b>Sol ${Math.floor(l.t / 24) + 1}</b> ${esc(l.m)}</p>`).join('') || '<p class="sum">Aún no ha pasado nada.</p>'}</div>`;
+    h = head('Pausa') + `<div class="body"><div class="stack duo"><button data-a="sound">Sonido<small>${snd.on ? 'Activado' : 'Apagado'}</small></button><button data-a="music">Música<small>${snd.music ? 'Activada' : 'Apagada'}</small></button><button data-a="gfx">Gráficos<small>${{ auto: 'Automáticos', maxima: 'Máximos', alta: 'Altos', baja: 'Ligeros' }[view.q]}</small></button><button data-a="eco">Batería<small>${eco ? 'Ahorro: 30 imágenes por segundo' : 'Normal: lo más fluido'}</small></button><button data-a="copy">Copiar partida<small>Con un código</small></button><button data-a="awards">Logros<small>${awarded().size} de ${Object.keys(AWARDS).length}</small></button><button data-a="help">Ayuda<small>Cómo se juega</small></button><button data-a="quit" class="pri">Guardar y salir</button></div><h3>Registro</h3>${s.log.slice(0, 14).map(l => `<p class="log ${l.k}"><b>Sol ${Math.floor(l.t / 24) + 1}</b> ${esc(l.m)}</p>`).join('') || '<p class="sum">Aún no ha pasado nada.</p>'}</div>`;
   }
-  el.className = 'p-' + panel; if (el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; } el.hidden = false; if (!top) { const b = el.querySelector('.body'), c = el.querySelector('.cards'); if (b) b.scrollTop = keep; if (c) c.scrollLeft = kx; }
+  el.className = 'p-' + panel; if (el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; } el.hidden = false; if (panel === 'map') spread(el); if (!top) { const b = el.querySelector('.body'), c = el.querySelector('.cards'); if (b) b.scrollTop = keep; if (c) c.scrollLeft = kx; }
 }
 function grade(b, T, L) { // nivel del edificio y mejora
   if (b.up != null) return `<div class="lv up"><b>Subiendo a nivel ${L + 1}</b>${bar(b.up * 100, 'mo')}<span>Sigue funcionando durante la obra. Va más rápido con gente libre.</span></div>`; if (L < 2 && !sim.canUp(b)) return '';
@@ -184,7 +197,7 @@ const A = {
   close: closePanel, cont: () => saved && start(saved, slot), new: newGame, help, games, awards, reload: () => location.reload(), launch: finale, copy: () => { save(); one(slot, sim.s, unmodal); }, res: () => open('menu'),
   send: () => { const x = sim.s.sites.find(x => x.id === siteSel); if (x && sim.send(x, [...team])) { toast('Expedición en marcha'); play('place'); closePanel(); } },
   tog: () => { const b = sim.B(selB); b.on = !b.on; }, demo: () => { const b = sim.B(selB); if (!b.sure) { b.sure = true; setTimeout(() => { b.sure = false; }, 3000); } else { sim.demolish(b); closePanel(); } },
-  gfx: () => { const q = { auto: 'maxima', maxima: 'alta', alta: 'baja', baja: 'auto' }[view.q] ?? 'auto'; view.setQ(q); store.set('q', q); },
+  gfx: () => { const q = { auto: 'maxima', maxima: 'alta', alta: 'baja', baja: 'auto' }[view.q] ?? 'auto'; view.setQ(q); store.set('q', q); }, eco: () => { eco = view.eco = !eco; store.set('eco', eco); view.setQ(view.q); },
   sound: () => { setSound(!snd.on); store.set('sound', snd.on); }, music: () => { setMusic(!snd.music); store.set('music', snd.music); }, quit: () => { save(); if (fresh) location.reload(); else title(); }, pok: () => { const g = ghost; if (sim.build(g.type, g.x, g.z)) { play('place'); const t = g.type; cancel(); if (['solar', 'battery'].includes(t) && sim.afford(TYPES[t].cost)) place(t); } else { play('no'); ghostUp(); } }, pno: cancel,
 };
 document.addEventListener('click', e => {
@@ -217,7 +230,7 @@ addEventListener('keydown', e => { if (mode !== 'game' || e.target.matches?.('te
 for (const k of ['gesturestart', 'dblclick']) document.addEventListener(k, e => e.preventDefault(), { passive: false });
 document.addEventListener('visibilitychange', () => { sleep(document.hidden); if (document.hidden) save(); else sw?.update().catch(() => {}); last = 0; }); addEventListener('pagehide', save);
 // ---------- Bucle
-let half = false, songT = 0, sw = null, lock = null, lockT = 0, still = 0;
+let songT = 0, sw = null, lock = null, lockT = 0, still = 0;
 function awake(on) { // que la pantalla no se apague mientras se juega; con el juego parado un minuto, se suelta
   still = on ? 0 : still + .25; if (still > 60) { lock?.release().catch(() => {}); lock = null; } if (!on || lock || document.hidden || !navigator.wakeLock || (lockT -= .25) > 0) return; lockT = 10;
   navigator.wakeLock.request('screen').then(l => { lock = l; l.addEventListener('release', () => { if (lock === l) { lock = null; lockT = 0; } }); }).catch(() => {});
@@ -254,7 +267,7 @@ let miniT = 0;
 function flush() { for (const f of sim.fx.splice(0)) { view.fx(f); if (f.k === 'toast') toast(f.m, f.tone); if (f.k === 'mission') { play('done'); const nx = sim.goals[sim.goals.indexOf(f.m) + 1]; if (adv && nx) { if (nx.id) tell.chapter(nx); else say(nx); } toast('Objetivo cumplido: ' + f.m.t + (Object.keys(f.m.r).length ? '. ' + Object.entries(f.m.r).map(([k, v]) => `+${v} ${RES[k].toLowerCase()}`).join(', ') : ''), 'good'); } if (['done', 'alarm', 'hit', 'pop', 'death'].includes(f.k)) play(f.k); story(f); if (f.k === 'event') { play('event'); showEvent(); } if (f.k === 'win') cinema(); if (f.k === 'lose') { closePanel(); ending(false); } } }
 function loop(t) {
   requestAnimationFrame(loop); const hold = panel === 'menu' || (view.person && (panel || ghost)), run = mode === 'game' && !sim.s.event && !sim.s.over && !hold && !mAct && !view.tour && !tell.on ? speed : 0;
-  if (mode === 'game' && !run && !view.fly && !view.tour && !tell.on && (half = !half)) return; // en pausa basta con la mitad de imágenes: ahorra batería
+  if (mode === 'game' && !run && !view.fly && !view.tour && !tell.on && t - last < 30) return; if (eco && t - last < 29) return; // en pausa, y con el ahorro de batería, bastan 30 imágenes por segundo
   const dt = Math.min(.1, last ? (t - last) / 1000 : .016); last = t; view.paused = mode === 'game' && !run && !tell.on;
   if ((songT -= dt) < 0) { songT = .25; musicTick(tell.mood || (mode === 'title' || sim.s.over ? 'title' : adv && (adv.raiding || adv.combat > 0 && view.person) ? 'fight' : adv?.d ? 'dung' : sim.hour < 5.5 || sim.hour > 19 ? 'night' : 'day')); awake(run > 0); }
   if (mode === 'title') { view.frame(dt, 1); return; }
@@ -265,15 +278,16 @@ function loop(t) {
 }
 let pressing = false; document.addEventListener('pointerdown', e => { if (e.target.closest?.('button,#panel') && !e.target.closest('.ctl')) pressing = true; }, true); for (const k of ['pointerup', 'pointercancel']) document.addEventListener(k, () => setTimeout(() => { pressing = false; }, 60), true);
 // ---------- Arranque
-let thumbs = {}, faces = {};
+const { thumbs, faces } = window.FOTOS; // hechas de antemano con tools/retratos.mjs
+let eco = !!store.get('eco');
 const nap = () => new Promise(r => { const f = setTimeout(r, 60); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(f); r(); })); });
 (async () => {
   try {
     await Promise.race([Promise.all(['400 20px Michroma', '400 16px Barlow', '500 16px Barlow', '600 16px Barlow', '500 16px "Barlow Semi Condensed"', '600 16px "Barlow Semi Condensed"'].map(f => document.fonts.load(f))), new Promise(r => setTimeout(r, 2500))]).catch(() => {}); await nap();
-    view = new View(cv, store.get('q') ?? 'auto'); await nap(); ({ thumbs, faces } = portraits(view)); await nap(); title(); view.frame(.016, 1); view.frame(.016, 1); await nap(); requestAnimationFrame(loop); const l = $('#load'); l.classList.add('out'); setTimeout(() => l.remove(), 750);
+    view = new View(cv, store.get('q') ?? 'auto'); await nap(); view.eco = eco; title(); await view.warm(); view.frame(.016, 1); await nap(); requestAnimationFrame(loop); const l = $('#load'); l.classList.add('out'); setTimeout(() => l.remove(), 750);
   } catch (e) { console.error(e); $('#lm').textContent = 'Este navegador no puede mostrar gráficos 3D.'; $('#load i').hidden = true; }
 })();
-window.ares = { tell, CH, slots, meta, dive, get quick() { return quick; }, toCode, fromCode, save, finale, get slot() { return slot; }, get thumbs() { return thumbs; }, get faces() { return faces; }, get sim() { return sim; }, get adv() { return adv; }, person, get view() { return view; }, start, Sim, portraits };
+window.ares = { tell, CH, slots, meta, dive, get quick() { return quick; }, toCode, fromCode, save, finale, get slot() { return slot; }, get thumbs() { return thumbs; }, get faces() { return faces; }, get sim() { return sim; }, get adv() { return adv; }, person, get view() { return view; }, start, Sim };
 // ---------- Sin conexión
 if (document.querySelector('link[rel=manifest]') && 'serviceWorker' in navigator) {
   const say = m => { $('#off').textContent = m; }; say('Guardando el juego para jugar sin internet…');

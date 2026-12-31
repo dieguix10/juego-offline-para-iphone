@@ -1,0 +1,8 @@
+// Hace las fotos de los edificios y los retratos de la gente (src/fotos/*.webp) para que el móvil no tenga que dibujarlos al arrancar.
+// Uso, cuando cambien los modelos: node tools/retratos.mjs (usa el Chrome instalado; con CHROME=/ruta se elige otro) y después npm run build
+import { build } from 'esbuild'; import { chromium } from 'playwright-core'; import { createServer } from 'http'; import { writeFileSync } from 'fs';
+const js = (await build({ stdin: { contents: "import { View } from './src/view.js'; import { portraits } from './src/portraits.js'; window.hacer = S => portraits(new View(document.querySelector('canvas'), 'alta'), S);", resolveDir: '.', loader: 'js' }, bundle: true, format: 'iife', write: false })).outputFiles[0].text;
+const srv = createServer((q, r) => { const u = q.url.split('?')[0]; r.setHeader('content-type', u === '/j.js' ? 'text/javascript' : 'text/html'); r.end(u === '/j.js' ? js : '<!doctype html><canvas></canvas><script src="j.js"></script>'); }); await new Promise(k => srv.listen(0, k));
+const b = await chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' }), args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }), p = await b.newPage(); p.on('pageerror', e => console.log(e.stack)); p.setDefaultTimeout(0);
+await p.goto(`http://localhost:${srv.address().port}/`); const o = await p.evaluate(() => window.hacer(320)); let n = 0, t = 0;
+for (const [c, g] of [['b', o.thumbs], ['p', o.faces]]) for (const k in g) { const x = Buffer.from(g[k].split(',')[1], 'base64'); writeFileSync(`src/fotos/${c}_${k}.webp`, x); n++; t += x.length; } console.log(n, 'fotos,', Math.round(t / 1024), 'KB'); await b.close(); srv.close();

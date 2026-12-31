@@ -40,6 +40,8 @@ float fogFactor=smoothstep(fogNear,fogFar,vFogDepth);vec3 fogC=fogColor;
 #endif
 gl_FragColor.rgb=mix(gl_FragColor.rgb,fogC,fogFactor*.96);
 #endif`;
+// Una luz apagada o demasiado lejos no se calcula: con cuatro luces de punto, es casi la mitad del trabajo de cada píxel
+THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(/(getPointLightInfo\([^;]*;[\s\S]*?)(RE_Direct\( directLight[^;]*;)/, '$1if ( directLight.visible ) { $2 }');
 const DET = `vec4 detS(sampler2D t,vec3 p,vec3 n,out vec3 dn){vec3 w=pow(abs(n),vec3(7.));w/=w.x+w.y+w.z;vec4 a=texture2D(t,p.zy),b=texture2D(t,p.xz),c=texture2D(t,p.xy);a.xy=a.xy*2.-1.;b.xy=b.xy*2.-1.;c.xy=c.xy*2.-1.;dn=vec3(0.,a.y,a.x)*w.x+vec3(b.x,0.,b.y)*w.y+vec3(c.x,c.y,0.)*w.z;return a*w.x+b*w.y+c*w.z;}\n`;
 export function patch(m, o) { // añade detalle, relieve, desgaste y polvo a un material estándar
   const key = JSON.stringify([o.tex, o.uber, o.world, o.glow, o.scale, o.bump, o.lo, o.hi, o.dust, o.micro, o.strata, o.wet, o.rim, o.gem]), f = v => v.toFixed(3);
@@ -81,6 +83,7 @@ export function initMaterials(r, size) {
   M.glass.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nfloat fr=pow(1.-saturate(abs(dot(normal,normalize(vViewPosition)))),2.5);diffuseColor.a=mix(.07,.55,fr);').replace('#include <opaque_fragment>', 'diffuseColor.a=min(1.,diffuseColor.a+max(reflectedLight.directSpecular.r,reflectedLight.directSpecular.b)*.6);\n#include <opaque_fragment>'); };
   const std = (color, roughness, metalness, o, x) => patch(new THREE.MeshStandardMaterial({ color, roughness, metalness, ...x }), { world: true, ...o }), R = { tex: 'rock', scale: .16, micro: .74, bump: 1.05, lo: .3, hi: 1.42, dust: 1.05, strata: .8 };
   M.rock = std(0xffffff, .9, 0, R, { envMapIntensity: .55 }); M.crag = std(0xa8664a, .9, 0, R, { envMapIntensity: .55 });
+  M.oreA = std(0x5d525a, .5, .5, { ...R, scale: .5, micro: 0, strata: 0, dust: .5 }, { envMapIntensity: .9 }); M.oreB = std(0xb86c3a, .55, .4, { ...R, scale: .5, micro: 0, strata: 0, dust: .4 }, { envMapIntensity: .9 });
   M.slab = std(0xa79a92, .75, 0, { tex: 'concrete', scale: .19, micro: .6, bump: .7, lo: .35, hi: 1.25, dust: .55 }, { envMapIntensity: .6 });
   M.cave = std(0x8a5a48, .72, 0, { tex: 'rock', scale: .23, micro: .8, bump: 1.7, lo: .08, hi: 1.75, dust: .05, strata: .6, rim: 1 });
   M.caveF = std(0x6b4a42, .82, 0, { tex: 'cavef', scale: .105, micro: .5, bump: 1.25, lo: .12, hi: 1.75, dust: .1, wet: .8, rim: 1 });
