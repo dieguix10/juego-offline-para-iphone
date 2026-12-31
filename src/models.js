@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { U, M, DEC } from './materials.js';
 import { gemGeo, rockGeo } from './rock.js';
+import { rebone, skin } from './rig.js';
 const H = Math.PI / 2, PI = Math.PI, col = {}, v3 = a => new THREE.Vector3(...a);
 const tf = (g, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { g = g.index ? g.toNonIndexed() : g; for (const k in g.attributes) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1))); return g; };
 export class Kit {
@@ -34,7 +35,7 @@ export class Kit {
   }
 }
 export const sub = (g, name, kit, x, y, z) => { const o = kit.out(); o.name = name; o.position.set(x, y, z); g.add(o); return o; };
-const cache = {}; export const cached = (k, f) => (cache[k] ??= f()).clone(); // comparte geometría entre copias iguales
+const cache = {}; export const cached = (k, f) => rebone((cache[k] ??= f()).clone(), cache[k]); // comparte geometría entre copias iguales
 const ring = (n, f) => { for (let i = 0; i < n; i++) f(i / n * PI * 2, i); };
 const bolts = (k, n, r, y, x = 0, z = 0) => ring(n, a => k.cyl('metal', .03, .03, .05, 6, x + Math.cos(a) * r, y, z + Math.sin(a) * r));
 const door = (k, x, y, z, ry = 0, w = .6, h = .9) => { const c = Math.cos(ry), s = Math.sin(ry), at = (a, b, d) => [x + a * c + d * s, y + b, z - a * s + d * c, 0, ry, 0]; return k.box('grey', w + .16, h + .14, .12, ...at(0, h / 2, 0)).box('dark', w, h, .1, ...at(0, h / 2, .03)).box('red', w - .1, h * .4, .05, ...at(0, h * .3, .075)).box('win', w - .2, h * .22, .05, ...at(0, h * .72, .075)).box('amber', .06, .06, .05, ...at(w / 2 + .15, h * .6, .06)); };
@@ -154,15 +155,19 @@ export function roverModel() {
 }
 const JC = { ing: 'red', geo: 'copper', bot: 'lime', med: 'blue', cie: 'teal', exp: 'gold', hero: 'red' };
 const HAIR = ['hair1', 'hair2', 'hair3', 'hair4'];
-export function personModel(job, free = 0) { // cuerpo, dos brazos y dos piernas articulados; free > 0: sin casco, porque el aire ya se respira
+export function personModel(job, free = 0) { // cintura, tronco, cabeza, codos y rodillas (los mueve rig.js); free > 0: sin casco, porque el aire ya se respira
   return cached('p' + job + free, () => {
-    const c = JC[job], he = job === 'hero', k = new Kit();
-    k.cap('suit', .145, .16, 0, .56, 0).box('suit2', .27, .06, .22, 0, .42, 0).box(c, .3, .05, .24, 0, .455, 0).box('suit', .18, .13, .08, 0, .6, .135).box('cyan', .05, .03, .02, -.045, .625, .177).box('amber', .03, .03, .02, .04, .625, .177).box('suit2', .12, .025, .02, 0, .575, .177);
-    k.box('suit', .27, .34, .14, 0, .6, -.19).box(c, .28, .09, .15, 0, .68, -.19).cyl('metal', .035, .035, .2, 10, -.07, .58, -.28).cyl('metal', .035, .035, .2, 10, .07, .58, -.28).box('lamp', .05, .03, .02, 0, .7, -.268).pipe('suit2', .02, [.1, .72, -.14], [.17, .72, .02], [.09, .62, .13]);
-    if (free) { const hr = HAIR[free % 4], sk = 'skin' + (free % 3 + 1); k.tor('metal', .12, .025, 0, .735, 0, H).cyl(sk, .055, .06, .1, 10, 0, .75, 0).put(sk, new THREE.SphereGeometry(.128, 24, 16), 0, .87, 0).put(hr, new THREE.SphereGeometry(.142, 24, 12, 0, PI * 2, 0, 1.45), 0, .885, -.018, -.42).ball('dark', .017, -.045, .885, .117).ball('dark', .017, .045, .885, .117).ball(sk, .02, 0, .855, .128).ball(sk, .028, -.127, .865, 0).ball(sk, .028, .127, .865, 0); if (free % 4 === 1) k.ball(hr, .06, 0, .93, -.14); if (free % 4 === 3) k.cap(hr, .05, .1, 0, .8, -.12); } else k.tor('metal', .12, .025, 0, .735, 0, H).put('suit', new THREE.SphereGeometry(.178, 32, 20), 0, .87, 0).put('visor', new THREE.SphereGeometry(.184, 28, 12, .55, PI - 1.1, .98, 1.02), 0, .87, 0).arc(c, .175, .014, 2.56, 0, .87, 0, 0, H).box('suit2', .05, .08, .08, -.175, .87, 0).box('suit2', .05, .08, .08, .175, .87, 0).box('lamp', .035, .035, .03, .18, .93, .05);
+    const c = JC[job], he = job === 'hero', g = new THREE.Group(), at = (p, name, k, x, y, z, px = 0, py = 0, pz = 0) => { const o = k.out(); for (const m of o.children) m.geometry.translate(-x, -y, -z); o.name = name; o.position.set(x - px, y - py, z - pz); p.add(o); return o; };
+    const k = new Kit().cap('suit', .145, .16, 0, .56, 0).box(c, .3, .05, .24, 0, .455, 0).box('suit', .18, .13, .08, 0, .6, .135).box('cyan', .05, .03, .02, -.045, .625, .177).box('amber', .03, .03, .02, .04, .625, .177).box('suit2', .12, .025, .02, 0, .575, .177).box('suit2', .07, .05, .05, -.12, .455, .1).box('suit2', .07, .05, .05, .12, .455, .1);
+    k.box('suit', .27, .34, .14, 0, .6, -.19).box(c, .28, .09, .15, 0, .68, -.19).cyl('metal', .035, .035, .2, 10, -.07, .58, -.28).cyl('metal', .035, .035, .2, 10, .07, .58, -.28).box('lamp', .05, .03, .02, 0, .7, -.268).cone('dark', .035, .05, 9, -.08, .415, -.19).cone('dark', .035, .05, 9, .08, .415, -.19).pipe('suit2', .02, [.1, .72, -.14], [.17, .72, .02], [.09, .62, .13]).tor('metal', .12, .025, 0, .735, 0, H);
     if (he) k.box('red', .15, .06, .17, -.19, .72, 0, 0, 0, .35).box('red', .15, .06, .17, .19, .72, 0, 0, 0, -.35).cyl('metal', .006, .008, .3, 5, -.1, .98, -.22).ball('eye', .018, -.1, 1.13, -.22).dec('n04', .14, .07, 0, .56, -.27, 0, PI);
-    const g = k.out(); for (const s of [-1, 1]) { sub(g, 'leg' + s, new Kit().cap('suit', .066, .14, 0, -.09, 0).box('suit2', .11, .05, .11, 0, -.13, .02).box('suit', .115, .13, .13, 0, -.25, 0).box('suit2', .125, .06, .2, 0, -.33, .025), s * .08, .37, 0); sub(g, 'arm' + s, new Kit().ball(c, .072, 0, 0, 0).cap('suit', .052, .12, 0, -.1, 0).box('suit2', .09, .045, .09, 0, -.14, 0).cap('suit', .05, .08, 0, -.21, .03, -.35).ball('suit2', .055, 0, -.29, .07), s * .205, .69, 0); }
-    g.traverse(o => { if (o.isMesh) o.castShadow = o.parent === g || he; }); return g;
+    const h = new Kit(); if (free) { const hr = HAIR[free % 4], sk = 'skin' + (free % 3 + 1); h.cyl(sk, .055, .06, .1, 10, 0, .75, 0).put(sk, new THREE.SphereGeometry(.128, 24, 16), 0, .87, 0).put(hr, new THREE.SphereGeometry(.142, 24, 12, 0, PI * 2, 0, 1.45), 0, .885, -.018, -.42).ball('dark', .017, -.045, .885, .117).ball('dark', .017, .045, .885, .117).ball(sk, .02, 0, .855, .128).ball(sk, .028, -.127, .865, 0).ball(sk, .028, .127, .865, 0); if (free % 4 === 1) h.ball(hr, .06, 0, .93, -.14); if (free % 4 === 3) h.cap(hr, .05, .1, 0, .8, -.12); } else h.put('suit', new THREE.SphereGeometry(.178, 32, 20), 0, .87, 0).put('visor', new THREE.SphereGeometry(.184, 28, 12, .55, PI - 1.1, .98, 1.02), 0, .87, 0).arc(c, .175, .014, 2.56, 0, .87, 0, 0, H).box('suit2', .05, .08, .08, -.175, .87, 0).box('suit2', .05, .08, .08, .175, .87, 0).box('lamp', .035, .035, .03, .18, .93, .05);
+    const body = at(g, 'body', k, 0, .44, 0), hips = at(g, 'hips', new Kit().box('suit2', .26, .08, .21, 0, .41, 0).ball('suit', .075, -.075, .385, 0).ball('suit', .075, .075, .385, 0), 0, .4, 0); at(body, 'head', h, 0, .76, 0, 0, .44, 0);
+    for (const s of [-1, 1]) {
+      const leg = sub(hips, 'leg' + s, new Kit().cap('suit', .066, .09, 0, -.075, 0), s * .08, -.03, 0); sub(leg, 'kn' + s, new Kit().cap('suit', .058, .06, 0, -.03, 0).box('suit2', .1, .075, .045, 0, .002, .048).box('suit', .115, .115, .125, 0, -.09, 0).box(c, .118, .02, .128, 0, -.055, 0).box('suit2', .125, .06, .2, 0, -.165, .025).box('dark', .13, .02, .21, 0, -.192, .026), 0, -.165, 0);
+      const arm = sub(body, 'arm' + s, new Kit().ball(c, .072, 0, 0, 0).cap('suit', .053, .09, 0, -.08, 0), s * .205, .25, 0); sub(arm, 'el' + s, new Kit().ball('suit2', .052, 0, 0, 0).cap('suit', .049, .07, 0, -.08, 0).box('suit2', .088, .035, .088, 0, -.125, 0).ball('suit2', .05, 0, -.178, 0).cap('suit2', .017, .03, s * -.035, -.18, .025, .5), 0, -.165, 0);
+    }
+    return skin(g);
   });
 }
 // ---------- Recursos del terreno
@@ -179,6 +184,10 @@ export function dogModel() { // Tuerca, el perro robot
     const k = new Kit().cap('hull', .17, .34, 0, .46, 0, H).box('red', .2, .05, .3, 0, .62, -.02).box('grey', .3, .12, .3, 0, .44, .02).cyl('dark', .09, .1, .12, 14, 0, .52, .3, H - .5).box('hull', .26, .22, .26, 0, .66, .42).box('dark', .2, .1, .04, 0, .68, .555).box('cyan', .05, .05, .02, -.05, .69, .58).box('cyan', .05, .05, .02, .05, .69, .58).box('grey', .13, .1, .14, 0, .6, .6).ball('dark', .03, 0, .63, .68).box('amber', .12, .03, .02, 0, .5, -.36);
     for (const s of [-1, 1]) k.box('red', .05, .16, .1, s * .12, .82, .38, -.25, 0, s * -.2); const g = k.out();
     for (let i = 0; i < 4; i++) { const s = i % 2 ? 1 : -1; sub(g, 'l' + i, new Kit().ball('dark', .065, 0, 0, 0).bar('metal', .035, [0, 0, 0], [0, -.2, -.05]).bar('grey', .03, [0, -.2, -.05], [0, -.36, .02]).ball('dark', .045, 0, -.37, .03), s * .15, .4, i < 2 ? .2 : -.2); }
-    sub(g, 'tail', new Kit().bar('metal', .015, [0, 0, 0], [0, .26, -.12]).ball('eye', .035, 0, .28, -.13), 0, .56, -.32); return g;
+    sub(g, 'tail', new Kit().bar('metal', .015, [0, 0, 0], [0, .26, -.12]).ball('eye', .035, 0, .28, -.13), 0, .56, -.32); return skin(g);
   });
 }
+// Lo que se lleva en las manos: el centro es la empuñadura y apunta hacia +z
+export const gunModel = () => cached('gun', () => new Kit().box('dark', .06, .1, .3, 0, .01, .02).box('hull', .07, .06, .24, 0, .055, .05).cyl('metal', .02, .024, .2, 10, 0, .035, .24, H).cyl('dark', .032, .032, .05, 10, 0, .035, .32, H).box('cyan', .074, .018, .16, 0, .03, .05).box('dark', .042, .11, .06, 0, -.075, -.07, .25).box('dark', .05, .05, .05, 0, -.03, .11).box('red', .05, .03, .08, 0, .095, -.03).box('metal', .03, .02, .1, 0, .1, .06).out());
+export const toolModel = () => cached('tool', () => new Kit().box('red', .07, .08, .16, 0, .01, .02).cyl('dark', .03, .035, .06, 10, 0, .01, .12, H).cone('metal', .03, .14, 8, 0, .01, .21, H).cyl('dark', .016, .016, .1, 8, 0, -.05, -.03, .2).box('cyan', .074, .02, .05, 0, .03, .03).out());
+export const boxModel = () => cached('carga', () => new Kit().box('blue', .26, .2, .2, 0, 0, 0).box('hull', .275, .035, .215, 0, .1, 0).box('dark', .03, .205, .215, -.08, 0, 0).box('dark', .03, .205, .215, .08, 0, 0).box('cyan', .06, .025, .01, 0, .04, .104).out());

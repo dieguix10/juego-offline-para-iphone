@@ -31,7 +31,7 @@ const decals = () => canvas(1024, 512, x => {
 const cells = () => canvas(256, 384, x => { x.fillStyle = '#c9d2dc'; x.fillRect(0, 0, 256, 384); for (let j = 0; j < 6; j++) for (let i = 0; i < 4; i++) { const a = i * 64 + 2, b = j * 64 + 2, g = x.createLinearGradient(a, b, a + 60, b + 60), n = L(i, j, 8, 4) * 12; g.addColorStop(0, `hsl(${216 + n},70%,${19 + n * .5}%)`); g.addColorStop(1, `hsl(${222 + n},72%,11%)`); x.fillStyle = g; x.beginPath(); x.roundRect(a, b, 60, 60, 9); x.fill(); x.fillStyle = '#8fa6c455'; for (let q = 1; q < 3; q++) x.fillRect(a, b + q * 20, 60, 1.5); for (let q = 1; q < 10; q++) { x.fillStyle = '#8fa6c422'; x.fillRect(a + q * 6, b, 1, 60); } } });
 
 // ---------- Materiales
-export const G = { em: { value: [0, .2, 1.2, 2.2, 1.8] }, dustC: { value: new THREE.Color(0xc06a42) }, dustA: { value: 1 }, terra: { value: new THREE.Vector4() }, time: { value: 0 }, hq: { value: 1 }, rim: { value: new THREE.Color() } }; // em: ventanas, luces de servicio, ojos, energía. hq: detalle fino de cerca. rim: luz de contorno
+export const G = { em: { value: [0, .2, 1.2, 2.2, 1.8] }, dustC: { value: new THREE.Color(0xc06a42) }, dustA: { value: 1 }, terra: { value: new THREE.Vector4() }, time: { value: 0 }, hq: { value: 1 }, rim: { value: new THREE.Color() }, hole: { value: new THREE.Vector4(0, 0, -9, 0) } }; // em: ventanas, luces de servicio, ojos, energía. hq: detalle fino de cerca. rim: luz de contorno
 // La niebla se tiñe hacia el sol, como el cielo, y nunca borra del todo lo lejano
 THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
 float fogFactor=smoothstep(fogNear,fogFar,vFogDepth);vec3 fogC=fogColor;
@@ -74,7 +74,7 @@ export const M = {}; // materiales aparte del único
 export function initMaterials(r, size) {
   initBake(r, size);
   M.uber = patch(new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: 1 }), { tex: 'panel', uber: true, scale: .3, bump: .9 });
-  M.dish = M.uber.clone(); M.dish.side = THREE.DoubleSide; M.dish.onBeforeCompile = M.uber.onBeforeCompile; M.dish.customProgramCacheKey = () => 'dish';
+  M.dish = M.uber.clone(); M.dish.side = THREE.DoubleSide; M.dish.onBeforeCompile = M.uber.onBeforeCompile; M.dish.customProgramCacheKey = () => 'dish'; M.skin = M.uber.clone(); M.skin.onBeforeCompile = M.uber.onBeforeCompile; M.skin.customProgramCacheKey = () => 'skin'; // el mismo material, para lo que lleva huesos
   M.panel = new THREE.MeshStandardMaterial({ map: cells(), roughness: .13, metalness: .55, envMapIntensity: 1.9 });
   M.decal = new THREE.MeshStandardMaterial({ map: decals(), transparent: true, roughness: .7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   M.ice = patch(new THREE.MeshStandardMaterial({ color: 0xa8def2, roughness: .06, metalness: .1, emissive: 0x1b5a78, emissiveIntensity: .4, flatShading: true, envMapIntensity: 1.8 }), { tex: 'ice', scale: .62, bump: .5, lo: .5, hi: 1.5, dust: .25, glow: 0x0c2a38, rim: 1 });
@@ -133,3 +133,10 @@ export function makeEnvs(r) {
   const mk = (t, h, g, s, d, k = 0) => { u.t.value.set(t); u.h.value.set(h); u.g.value.set(g); u.s.value.set(s); u.d.value.set(...d); u.k.value = k; return pm.fromScene(sc, .008).texture; };
   const e = { dayb: mk(0x3f78bc, 0xcbe0ee, 0x55663a, 0xfff6e6, [.4, .8, .45]), day: mk(0x9a6a56, 0xf2c8a2, 0x9c4f30, 0xfff0d8, [.4, .8, .45]), dusk: mk(0x3b3658, 0xb98a88, 0x5a2c24, 0xa8d4ff, [-.8, .25, .45]), night: mk(0x0b1026, 0x27243c, 0x140c12, 0x6f86c8, [-.4, .8, -.45]), cave: mk(0x232a35, 0x59626e, 0x1a1618, 0xffe6c4, [.2, .9, .3], 1) }; pm.dispose(); return e;
 }
+// Copia de un material que se abre alrededor del personaje cuando lo tapa. Solo se pone en lo que estorba: descartar píxeles en todo saldría caro en el móvil
+const HOLED = new Map();
+export const holed = m => {
+  if (HOLED.has(m)) return HOLED.get(m); let h = null; if (m.isMeshStandardMaterial) {
+    h = m.clone(); const f = m.onBeforeCompile, k = m.customProgramCacheKey(); h.customProgramCacheKey = () => k + 'H'; h.onBeforeCompile = (s, r) => { f.call(m, s, r); s.uniforms.uHole = G.hole; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uHole;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n{float hd=length(uHole.xyz),hr=length(normalize(-vViewPosition)-uHole.xyz/hd)*hd;if(vViewPosition.z<-uHole.z-.3&&smoothstep(1.35,2.7,hr)+1.-uHole.w<fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))*.98+.01)discard;}'); };
+  } HOLED.set(m, h); return h;
+};

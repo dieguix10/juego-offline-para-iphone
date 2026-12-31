@@ -118,8 +118,8 @@ export function power(a) { const r = a.run; return r ? (1 + P(a, 'potencia') * .
 export function altar(a) { const r = a.run, c = Math.round(a.hpMax * .3); if (r.pick || a.p.hp <= c + 5) return false; a.p.hp -= c; r.picks = 1; r.pick = offer(a); a.fx({ k: 'altar', x: a.x, z: a.z }); a.fx({ k: 'clear', first: 1 }); return true; }
 const lit = (a, e, k = 1) => { e.burn = 3 * k; e.bd = at(P(a, 'fuego') || 1, 7, 13, 20) * power(a); };
 export function zap(a, e, n, d) { let from = e; const done = [e]; for (let i = 0; i < n; i++) { const o = a.foes.find(o => !o.hid && !done.includes(o) && hyp(o.x - from.x, o.z - from.z) < 7.5); if (!o) break; a.fx({ k: 'arc', a: [from.x, from.z], b: [o.x, o.z] }); done.push(o); from = o; } for (const o of done.slice(1)) a.dmgFoe(o, d * (both(a, 'rayo', 'hielo') && o.slow > 0 ? 2 : 1), 0xb9a6ff); }
-export function strike(a, e, d, c) { // un disparo tuyo da en una máquina
-  let big = false; const cr = P(a, 'crit'); if (cr && R() * 100 < at(cr, 12, 20, 28)) { d *= 2.6; big = true; if (P(a, 'vamp')) a.p.hp = Math.min(a.hpMax, a.p.hp + 2); }
+export function strike(a, e, d, c, big = false) { // un disparo tuyo da en una máquina
+  const cr = P(a, 'crit'); if (cr && R() * 100 < at(cr, 12, 20, 28)) { d *= 2.6; big = true; if (P(a, 'vamp')) a.p.hp = Math.min(a.hpMax, a.p.hp + 2); }
   if (P(a, 'fuego')) lit(a, e); if (P(a, 'hielo')) e.slow = 2.4; const ry = P(a, 'rayo'), hot = ry && R() * 100 < at(ry, 22, 34, 46) + (P(a, 'hielo') ? 15 : 0); a.dmgFoe(e, d, c, big); if (hot) zap(a, e, ry + 1, d * .75);
 }
 export function blast(a, x, z, r, d, c = 0xffa23a, fire) { a.fx({ k: 'blast', x, z, r, c }); for (const e of [...a.foes]) if (!e.hid && hyp(e.x - x, e.z - z) < r + FOES[e.k].r) { if (fire) lit(a, e); a.dmgFoe(e, d, c); } }

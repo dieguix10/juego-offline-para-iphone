@@ -12,6 +12,8 @@ export const AWARDS = {
   maestro: ['Manos expertas', 'Alguien llega a tres estrellas en su trabajo.', s => s.people.some(p => (p.wk || 0) >= 15)],
   chatarra: ['Chatarrero', 'Destruye 100 máquinas.', s => s.hero?.st.kills >= 100],
   nivel: ['Veterano de Marte', 'Llega al nivel 12.', s => s.hero?.lvl >= 12],
+  reflejos: ['Reflejos de máquina', 'Haz 10 esquivas perfectas.', s => (s.hero?.st.pf || 0) >= 10],
+  oportuno: ['Quien llega primero', 'Completa 6 sucesos de la superficie.', s => (s.hero?.st.ev || 0) >= 6],
   tuerca: ['Buen perro', 'Encuentra a Tuerca.', s => !!s.hero?.f.dog],
   madre: ['Cara a cara', 'Vence al guardián de MADRE.', s => !!s.hero?.f.madre],
   lugares: ['Hasta el último rincón', 'Explora los cinco lugares por dentro.', s => !!s.hero && ['azul', 'hermes', 'faro', 'roja', 'bunker'].every(k => s.hero.f[k])],
